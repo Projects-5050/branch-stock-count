@@ -244,8 +244,8 @@ const fmt=v=>v==null?'—':String(Math.round(v*1000)/1000);
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'});
 
 let db=null, loaded=false, saving=false, dirty=false, reqSeq=0;
-const SB_URL='https://vzmyfyfzznwlmygofjnl.supabase.co';
-const SB_KEY='sb_publishable_IzOcKfDsnGKprP80OIoO3w_jG1fB_pF';
+const SB_URL='https://ocutazhccsymtkkdtubj.supabase.co';
+const SB_KEY='sb_publishable_wFSjciXoNc-HqIWoFqj3mg_j1huBths';
 const TABLES={counts:{table:'stock_counts',key:'id'},settings:{table:'stock_settings',key:'key'}};
 function toDoc(col,row){
   if(!row) return null;
