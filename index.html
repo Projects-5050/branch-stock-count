@@ -227,6 +227,7 @@ td.dim{color:var(--muted)}
   </section>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/supabase-js/2.45.4/supabase.min.js"></script>
 <script>
 const BRANCHES=[
   {id:'b1',name:'Sitra'},{id:'b2',name:'Zinj'},{id:'b3',name:'Aali'},
@@ -243,6 +244,37 @@ const fmt=v=>v==null?'—':String(Math.round(v*1000)/1000);
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'});
 
 let db=null, loaded=false, saving=false, dirty=false, reqSeq=0;
+const SB_URL='https://vzmyfyfzznwlmygofjnl.supabase.co';
+const SB_KEY='sb_publishable_IzOcKfDsnGKprP80OIoO3w_jG1fB_pF';
+const TABLES={counts:{table:'stock_counts',key:'id'},settings:{table:'stock_settings',key:'key'}};
+function toDoc(col,row){
+  if(!row) return null;
+  if(col==='counts') return {branch:row.branch,branchName:row.branch_name,date:row.date,counter:row.counter,items:row.items||{},prices:row.prices||{},counted:row.counted,total:row.total,updatedAt:row.updated_at};
+  return row.value||{};
+}
+function toRow(col,id,obj){
+  if(col==='counts') return {id:id,branch:obj.branch,branch_name:obj.branchName||'',date:obj.date,counter:obj.counter||'',items:obj.items||{},prices:obj.prices||{},counted:obj.counted||0,total:obj.total||0,updated_at:new Date().toISOString()};
+  return {key:id,value:obj};
+}
+function makeDb(){
+  if(!window.supabase||!window.supabase.createClient) return null;
+  const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false}});
+  return {
+    doc(path){
+      const i=path.indexOf('/'); const col=path.slice(0,i), id=path.slice(i+1);
+      const t=TABLES[col]; if(!t) throw new Error('Unknown collection '+col);
+      return {
+        async get(){ const r=await sb.from(t.table).select('*').eq(t.key,id).maybeSingle(); if(r.error) throw r.error; return {exists:!!r.data, data:()=>toDoc(col,r.data)}; },
+        async set(obj){ const r=await sb.from(t.table).upsert(toRow(col,id,obj)); if(r.error) throw r.error; },
+        async delete(){ const r=await sb.from(t.table).delete().eq(t.key,id); if(r.error) throw r.error; }
+      };
+    },
+    collection(name){
+      const t=TABLES[name]; if(!t) throw new Error('Unknown collection '+name);
+      return { where(field,op,val){ return { async get(){ const r=await sb.from(t.table).select('*').eq(field,val); if(r.error) throw r.error; return {docs:(r.data||[]).map(x=>({id:x[t.key],data:()=>toDoc(name,x)}))}; } }; } };
+    }
+  };
+}
 let savedItems={};
 let counts={};
 let prices={};
@@ -569,8 +601,6 @@ function setView(v){
 
 async function checkAdmin(){
   try{
-    const user=window.claude&&window.claude.use ? await window.claude.use('user') : null;
-    isAdmin=user ? await user.canEdit() : false;
   }catch(e){ isAdmin=false; }
   if(isAdmin){
     $('modes').hidden=false;
@@ -642,7 +672,7 @@ async function init(){
   renderChips(); bind(); renderList();
   setStatus('Connecting to storage…');
   try{
-    db=window.claude&&window.claude.use ? await window.claude.use('db') : null;
+    db=makeDb();
   }catch(e){ db=null; }
   if(!db){
     setStatus('Storage is unavailable in this view. You can count, but the count cannot be saved.','warn');
