@@ -70,9 +70,9 @@ select:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid 
 .meta{display:flex;flex-direction:column;min-width:0}
 .meta b{font-weight:700;overflow-wrap:anywhere}
 .meta small{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
-.prices{grid-column:1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;font-size:13px;color:var(--muted)}
-.price-field{display:flex;flex-direction:column;gap:2px;min-width:0}
-.price{width:110px;min-height:40px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
+.prices{grid-column:1;display:flex;flex-wrap:nowrap;align-items:flex-end;gap:8px;font-size:13px;color:var(--muted);min-width:0}
+.price-field{display:flex;flex-direction:column;gap:2px;flex:0 1 120px;min-width:0}
+.price{width:100%;min-height:40px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
 .price.bad{border-color:#c0392b;box-shadow:0 0 0 1px #c0392b}
 .prices em{font-style:normal;color:var(--ink);font-weight:600}
 .row .qty{grid-column:2;grid-row:1 / span 2;width:100%;min-height:46px;text-align:center;font-size:17px;font-weight:700;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink)}
@@ -92,7 +92,7 @@ select:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid 
   .setup{grid-template-columns:1.4fr 1fr 1fr}
   .setup label:first-child{grid-column:auto}
   .row{grid-template-columns:minmax(0,1fr) 200px 150px}
-  .prices{grid-column:auto;flex-direction:column;gap:0;align-items:flex-start}
+  .prices{grid-column:auto;gap:12px}
   .row .qty{grid-column:3;grid-row:auto}
 }
 /* Admin view: shown only to people who can edit the artifact. Same tokens, one column on phones, a scrollable table for item totals. */
