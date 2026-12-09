@@ -244,6 +244,25 @@ td.dim{color:var(--muted)}
       <button type="button" id="pwSave" class="ghost">Save password</button>
       <p id="pwMsg" class="status"></p>
     </div>
+    <h2 class="sect">Add item</h2>
+    <div class="pw-form">
+      <label>Item name
+        <input id="newName" type="text" autocomplete="off">
+      </label>
+      <label>Category
+        <select id="newCat"></select>
+      </label>
+      <label>Pack
+        <input id="newPack" type="text" autocomplete="off" placeholder="e.g. 1KG">
+      </label>
+      <label>Pack price
+        <input id="newPackPrice" type="text" inputmode="decimal" autocomplete="off">
+      </label>
+      <label>Kg price
+        <input id="newKgPrice" type="text" inputmode="decimal" autocomplete="off">
+      </label>
+      <button type="button" id="addItemBtn" class="ghost">Add item</button>
+    </div>
     <h2 class="sect">Quantities on hand per item</h2>
     <div class="tablewrap"><table id="adminTable"></table></div>
   </section>
@@ -516,6 +535,8 @@ function bind(){
   });
   $('tabEnter').addEventListener('click',()=>setView('entry'));
   $('tabAdmin').addEventListener('click',()=>setView('admin'));
+  $('addItemBtn').addEventListener('click',addItem);
+  $('newCat').innerHTML=Object.entries(CATS).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('');
   $('printReport').addEventListener('click',()=>{
     const p=periodBounds();
     const prev=document.title;
@@ -597,6 +618,43 @@ function startApp(){
   counts={};
   renderChips(); renderList();
   loadCounts();
+}
+
+async function loadExtraItems(){
+  try{
+    if(!db) return;
+    const s=await db.doc('settings/items').get();
+    const list=(s&&s.exists&&s.data()&&s.data().list)||[];
+    for(const it of list){ if(!ITEMS.some(x=>x.id===it.id)) ITEMS.push(it); }
+  }catch(e){ /* items stay at the built-in list */ }
+}
+
+async function addItem(){
+  const name=$('newName').value.trim();
+  const cat=$('newCat').value;
+  const pack=$('newPack').value.trim()||'1 PCS';
+  const pc=Number($('newPackPrice').value.trim().replace(',','.'));
+  const pk=Number($('newKgPrice').value.trim().replace(',','.'));
+  if(!isAdmin){ setStatus('Only admins can add items.','warn'); return; }
+  if(!name){ setStatus('Enter the item name.','warn'); return; }
+  if(!$('newPackPrice').value.trim()||!isFinite(pc)||pc<0||!$('newKgPrice').value.trim()||!isFinite(pk)||pk<0){ setStatus('Enter valid pack and kg prices.','warn'); return; }
+  if(!db){ setStatus('Storage is unavailable, so the item cannot be saved.','warn'); return; }
+  if(ITEMS.some(x=>x.name.toLowerCase()===name.toLowerCase())){ setStatus('An item with this name already exists.','warn'); return; }
+  const item={id:'n'+Date.now(),name,cat,pack,packQty:1,pricePerCtn:pc,pricePerKg:pk};
+  const btn=$('addItemBtn'); btn.disabled=true;
+  try{
+    const s=await db.doc('settings/items').get();
+    const list=(s&&s.exists&&s.data()&&s.data().list)||[];
+    list.push(item);
+    await db.doc('settings/items').set({list});
+    ITEMS.push(item);
+    $('newName').value=''; $('newPack').value=''; $('newPackPrice').value=''; $('newKgPrice').value='';
+    renderList(); updateProgress(); updateSave();
+    setStatus(`Added ${name} to ${CATS[cat]||cat}.`,'ok');
+  }catch(e){
+    setStatus('Could not add the item: '+(e&&e.message?e.message:'unknown error')+'.','warn');
+  }
+  btn.disabled=false;
 }
 
 async function savePassword(){
@@ -743,6 +801,8 @@ async function init(){
   try{
     db=makeDb();
   }catch(e){ db=null; }
+  await loadExtraItems();
+  renderList(); updateProgress();
   if(!db){
     setStatus('Storage is unavailable in this view. You can count, but the count cannot be saved.','warn');
     updateSave();
