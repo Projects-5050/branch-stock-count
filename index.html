@@ -63,7 +63,7 @@ select:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid 
 .group h2{display:flex;justify-content:space-between;align-items:center;padding:6px 2px 8px;color:var(--muted);font-size:13px;letter-spacing:.02em}
 .group h2 span{font-variant-numeric:tabular-nums}
 .row{
-  display:grid;grid-template-columns:minmax(0,1fr) 116px;gap:4px 12px;align-items:center;
+  display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:4px 12px;align-items:center;
   background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;
 }
 .row.done{background:var(--done);border-color:transparent}
@@ -88,7 +88,7 @@ select:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid 
 @media (min-width:640px){
   .setup{grid-template-columns:1.4fr 1fr 1fr}
   .setup label:first-child{grid-column:auto}
-  .row{grid-template-columns:minmax(0,1fr) 200px 130px}
+  .row{grid-template-columns:minmax(0,1fr) 200px 150px}
   .prices{grid-column:auto;flex-direction:column;gap:0;align-items:flex-start}
   .row .qty{grid-column:3;grid-row:auto}
 }
@@ -128,6 +128,20 @@ td.dim{color:var(--muted)}
 .pw-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
 .pw-form label{flex:1 1 160px}
 .pw-form .status{flex-basis:100%}
+@media (max-width:639px){
+  .chip{min-height:40px}
+  .row{padding:12px}
+  .row .qty{min-height:50px;font-size:18px}
+  .clr{min-height:36px}
+  .savebar{flex-direction:column;align-items:stretch;gap:8px}
+  .savebar .primary{width:100%;min-height:50px}
+  .setup label{font-size:14px}
+}
+.row .stepper{grid-column:2;grid-row:1 / span 2;display:flex;align-items:stretch;gap:4px;min-width:0}
+.row .stepper .qty{grid-column:auto;grid-row:auto;flex:1 1 0;min-width:0;width:auto;padding:0 4px}
+.step{flex:0 0 40px;min-height:46px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-size:20px;font-weight:700;cursor:pointer;line-height:1}
+.step:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (min-width:640px){ .row .stepper{grid-column:3;grid-row:auto} }
 @media (prefers-reduced-motion: reduce){ .bar i{transition:none} }
 </style>
 
@@ -267,7 +281,7 @@ function renderList(){
           <span>Kg price <em dir="ltr">${fmt(it.pricePerKg)}</em></span>
           <button type="button" class="clr" data-clear="${it.id}"${(has&&isAdmin)?'':' hidden'}>Clear</button>
         </div>
-        <input class="qty" dir="ltr" type="text" inputmode="decimal" autocomplete="off" data-id="${it.id}" value="${has?v:''}" placeholder="0" aria-label="Quantity on hand: ${esc(it.name)}">
+        <div class="stepper"><button type="button" class="step" data-step="-1" aria-label="Decrease ${esc(it.name)}">-</button><input class="qty" dir="ltr" type="text" inputmode="decimal" autocomplete="off" data-id="${it.id}" value="${has?v:''}" placeholder="0" aria-label="Quantity on hand: ${esc(it.name)}"><button type="button" class="step" data-step="1" aria-label="Increase ${esc(it.name)}">+</button></div>
       </div>`;
     }
     html+='</section>';
@@ -401,6 +415,15 @@ function bind(){
     if(next){ e.preventDefault(); next.focus(); }
   });
   $('save').addEventListener('click',save);
+  $('list').addEventListener('focusin',e=>{ if(e.target.matches('input.qty')) e.target.select(); });
+  $('list').addEventListener('click',e=>{
+    const b=e.target.closest('button[data-step]'); if(!b) return;
+    const inp=b.parentElement.querySelector('input.qty');
+    const cur=Number(String(inp.value).replace(',','.'))||0;
+    const next=Math.max(0,cur+Number(b.dataset.step));
+    inp.value=String(Math.round(next*1000)/1000);
+    inp.dispatchEvent(new Event('input',{bubbles:true}));
+  });
   $('tabEnter').addEventListener('click',()=>setView('entry'));
   $('tabAdmin').addEventListener('click',()=>setView('admin'));
   $('adminDate').addEventListener('change',e=>{ adminDate=e.target.value||today(); loadAdmin(); });
