@@ -217,6 +217,9 @@ td.dim{color:var(--muted)}
       <label>Period
         <select id="adminRange"><option value="day">Day</option><option value="month">Month</option><option value="year">Year</option></select>
       </label>
+      <label>Branch
+        <select id="adminBranch"></select>
+      </label>
       <label>Date
         <input id="adminDate" type="date">
       </label>
@@ -516,12 +519,14 @@ function bind(){
   $('printReport').addEventListener('click',()=>{
     const p=periodBounds();
     const prev=document.title;
-    document.title='Stock count '+p.label.replace(/^(month|year) /,'');
+    document.title='Stock count '+p.label.replace(/^(month|year) /,'')+(adminBranchFilter==='all'?'':' '+branchName(adminBranchFilter));
     window.addEventListener('afterprint',()=>{ document.title=prev; },{once:true});
     window.print();
   });
   $('adminDate').addEventListener('change',e=>{ adminDate=e.target.value||today(); loadAdmin(); });
   $('adminRange').addEventListener('change',e=>{ adminRange=e.target.value; $('monthLabel').hidden=adminRange!=='month'; $('yearLabel').hidden=adminRange!=='year'; $('adminDate').closest('label').hidden=adminRange!=='day'; if(adminRange==='month') $('adminMonth').value=adminMonth; if(adminRange==='year') $('adminYear').value=adminYear; loadAdmin(); });
+  $('adminBranch').innerHTML='<option value="all">All branches</option>'+BRANCHES.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+  $('adminBranch').addEventListener('change',e=>{ adminBranchFilter=e.target.value; loadAdmin(); });
   $('adminYear').addEventListener('change',e=>{ adminYear=Number(e.target.value)||Number(today().slice(0,4)); loadAdmin(); });
   $('adminMonth').addEventListener('change',e=>{ adminMonth=e.target.value||today().slice(0,7); loadAdmin(); });
   $('adminRefresh').addEventListener('click',loadAdmin);
@@ -633,7 +638,7 @@ async function deleteBranchCount(id,btn){
 
 
 let adminDate=today(), adminSeq=0, isAdmin=false, armedDel=null;
-let adminRange='day', adminMonth=today().slice(0,7), adminYear=Number(today().slice(0,4));
+let adminRange='day', adminMonth=today().slice(0,7), adminYear=Number(today().slice(0,4)), adminBranchFilter='all';
 function periodBounds(){
   if(adminRange==='month'){
     const [y,m]=adminMonth.split('-').map(Number);
@@ -691,12 +696,13 @@ async function loadAdmin(){
 }
 
 function renderAdmin(byBranch, daysCounted, p){
+  const BR=adminBranchFilter==='all'?BRANCHES:BRANCHES.filter(b=>b.id===adminBranchFilter);
   daysCounted=daysCounted||{}; p=p||periodBounds();
-  const done=BRANCHES.filter(b=>byBranch[b.id]).length;
+  const done=BR.filter(b=>byBranch[b.id]).length;
   const timeFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit'});
-  const headText=p.month?`${done} of ${BRANCHES.length} branches counted in ${esc(p.label)} (latest count per branch)`:`${done} of ${BRANCHES.length} branches counted on ${esc(adminDate)}`;
+  const headText=p.month?`${done} of ${BR.length} branches counted in ${esc(p.label)} (latest count per branch)`:`${done} of ${BR.length} branches counted on ${esc(adminDate)}`;
   let html=`<p class="sect" style="margin-top:0">${headText}</p><div class="br-grid${p.month?' month':''}">`;
-  for(const b of BRANCHES){
+  for(const b of BR){
     const v=byBranch[b.id];
     if(v){
       const when=v.updatedAt?timeFmt.format(new Date(v.updatedAt)):'';
@@ -712,12 +718,12 @@ function renderAdmin(byBranch, daysCounted, p){
   $('adminSummary').innerHTML=html;
 
   let t='<thead><tr><th>Item</th>';
-  for(const b of BRANCHES) t+=`<th>${esc(b.name)}</th>`;
+  for(const b of BR) t+=`<th>${esc(b.name)}</th>`;
   t+='<th>Total</th></tr></thead><tbody>';
   for(const it of ITEMS){
     let sum=0, any=false;
     let cells='';
-    for(const b of BRANCHES){
+    for(const b of BR){
       const v=byBranch[b.id]&&byBranch[b.id].items?byBranch[b.id].items[it.id]:undefined;
       if(v!==undefined&&v!==null){ sum+=Number(v); any=true; cells+=`<td dir="ltr">${fmt(Number(v))}</td>`; }
       else cells+='<td class="dim">—</td>';
