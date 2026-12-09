@@ -674,12 +674,12 @@ async function loadAdmin(){
   $('adminTable').innerHTML='';
   try{
     const p=periodBounds();
-    const snap=await db.collection('counts').where('date','>=',p.start).where('date','<=',p.end).get();
+    const snap=await db.collection('counts').where('date','>=',p.start).get();
     if(seq!==adminSeq) return;
     const byBranch={}, daysCounted={};
     for(const d of snap.docs){
       const v=d.data();
-      if(!v||!v.branch) continue;
+      if(!v||!v.branch||String(v.date)>p.end) continue;
       daysCounted[v.branch]=(daysCounted[v.branch]||0)+1;
       const cur=byBranch[v.branch];
       if(!cur||String(v.date)>String(cur.date)) byBranch[v.branch]=v;
