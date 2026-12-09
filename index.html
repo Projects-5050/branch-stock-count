@@ -132,6 +132,8 @@ td.dim{color:var(--muted)}
 .pw-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
 .pw-form label{flex:1 1 160px}
 .pw-form .status{flex-basis:100%}
+#monthLabel[hidden]{display:none}
+.br-grid.month .acts{display:none}
 @media print{
   body *{visibility:hidden}
   #adminSummary,#adminSummary *{visibility:visible}
@@ -212,8 +214,14 @@ td.dim{color:var(--muted)}
 
   <section id="admin" aria-label="Admin dashboard">
     <div class="admin-tools">
+      <label>Period
+        <select id="adminRange"><option value="day">Day</option><option value="month">Month</option></select>
+      </label>
       <label>Date
         <input id="adminDate" type="date">
+      </label>
+      <label id="monthLabel" hidden>Month
+        <input id="adminMonth" type="month">
       </label>
       <button type="button" id="adminRefresh" class="ghost">Refresh</button>
       <button type="button" id="printReport" class="ghost">Save as PDF</button>
@@ -279,7 +287,18 @@ function makeDb(){
     },
     collection(name){
       const t=TABLES[name]; if(!t) throw new Error('Unknown collection '+name);
-      return { where(field,op,val){ return { async get(){ const r=await sb.from(t.table).select('*').eq(field,val); if(r.error) throw r.error; return {docs:(r.data||[]).map(x=>({id:x[t.key],data:()=>toDoc(name,x)}))}; } }; } };
+      const build=(filters)=>({
+        where(field,op,val){ return build(filters.concat([[field,op,val]])); },
+        async get(){
+          let q=sb.from(t.table).select('*');
+          for(const [f,op,v] of filters){
+            if(op==='==') q=q.eq(f,v); else if(op===">=") q=q.gte(f,v); else if(op==="<=") q=q.lte(f,v); else throw new Error('Unsupported filter '+op);
+          }
+          const r=await q; if(r.error) throw r.error;
+          return {docs:(r.data||[]).map(x=>({id:x[t.key],data:()=>toDoc(name,x)}))};
+        }
+      });
+      return build([]);
     }
   };
 }
@@ -493,6 +512,8 @@ function bind(){
   $('tabAdmin').addEventListener('click',()=>setView('admin'));
   $('printReport').addEventListener('click',()=>window.print());
   $('adminDate').addEventListener('change',e=>{ adminDate=e.target.value||today(); loadAdmin(); });
+  $('adminRange').addEventListener('change',e=>{ adminRange=e.target.value; const isM=adminRange==='month'; $('monthLabel').hidden=!isM; $('adminDate').closest('label').hidden=isM; if(isM) $('adminMonth').value=adminMonth; loadAdmin(); });
+  $('adminMonth').addEventListener('change',e=>{ adminMonth=e.target.value||today().slice(0,7); loadAdmin(); });
   $('adminRefresh').addEventListener('click',loadAdmin);
   $('gateGo').addEventListener('click',signIn);
   $('gatePw').addEventListener('keydown',e=>{ if(e.key==='Enter') signIn(); });
@@ -602,6 +623,16 @@ async function deleteBranchCount(id,btn){
 
 
 let adminDate=today(), adminSeq=0, isAdmin=false, armedDel=null;
+let adminRange='day', adminMonth=today().slice(0,7);
+function periodBounds(){
+  if(adminRange==='month'){
+    const [y,m]=adminMonth.split('-').map(Number);
+    const last=new Date(Date.UTC(y,m,0)).getUTCDate();
+    const mm=String(m).padStart(2,'0');
+    return {start:y+'-'+mm+'-01', end:y+'-'+mm+'-'+String(last).padStart(2,'0'), label:'month '+y+'-'+mm, month:true};
+  }
+  return {start:adminDate, end:adminDate, label:adminDate, month:false};
+}
 
 function setView(v){
   if(v==='admin'&&!isAdmin) return;
@@ -628,30 +659,36 @@ async function loadAdmin(){
   $('adminSummary').innerHTML='<p class="empty">Loading count…</p>';
   $('adminTable').innerHTML='';
   try{
-    const snap=await db.collection('counts').where('date','==',adminDate).get();
+    const p=periodBounds();
+    const snap=await db.collection('counts').where('date','>=',p.start).where('date','<=',p.end).get();
     if(seq!==adminSeq) return;
-    const byBranch={};
+    const byBranch={}, daysCounted={};
     for(const d of snap.docs){
       const v=d.data();
-      if(v&&v.branch) byBranch[v.branch]=v;
+      if(!v||!v.branch) continue;
+      daysCounted[v.branch]=(daysCounted[v.branch]||0)+1;
+      const cur=byBranch[v.branch];
+      if(!cur||String(v.date)>String(cur.date)) byBranch[v.branch]=v;
     }
-    renderAdmin(byBranch);
+    renderAdmin(byBranch, daysCounted, p);
   }catch(e){
     if(seq===adminSeq) $('adminSummary').innerHTML=`<p class="empty">Could not load: ${esc(e&&e.message?e.message:'unknown error')}</p>`;
   }
 }
 
-function renderAdmin(byBranch){
+function renderAdmin(byBranch, daysCounted, p){
+  daysCounted=daysCounted||{}; p=p||periodBounds();
   const done=BRANCHES.filter(b=>byBranch[b.id]).length;
   const timeFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit'});
-  let html=`<p class="sect" style="margin-top:0">${done} of ${BRANCHES.length} branches counted on ${esc(adminDate)}</p><div class="br-grid">`;
+  const headText=p.month?`${done} of ${BRANCHES.length} branches counted in ${esc(p.label)} (latest count per branch)`:`${done} of ${BRANCHES.length} branches counted on ${esc(adminDate)}`;
+  let html=`<p class="sect" style="margin-top:0">${headText}</p><div class="br-grid${p.month?' month':''}">`;
   for(const b of BRANCHES){
     const v=byBranch[b.id];
     if(v){
       const when=v.updatedAt?timeFmt.format(new Date(v.updatedAt)):'';
       html+=`<div class="brc"><b>${esc(b.name)}</b>
         <small>${esc(v.counter||'no name')}${when?' · '+when:''}</small>
-        <span class="pill">${esc(v.counted)} of ${esc(v.total)} items</span>
+        <span class="pill">${esc(v.counted)} of ${esc(v.total)} items${p.month?' · '+(daysCounted[b.id]||1)+' day(s)':''}</span>
         <div class="acts"><button type="button" class="ghost" data-act="edit" data-branch="${b.id}">Edit</button><button type="button" class="ghost danger" data-act="del" data-branch="${b.id}">Clear branch quantities</button></div></div>`;
     } else {
       html+=`<div class="brc"><b>${esc(b.name)}</b><small>No count submitted</small><span class="pill none">Not counted</span></div>`;
