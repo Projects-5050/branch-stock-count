@@ -69,8 +69,11 @@ select:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid 
 .row.done{background:var(--done);border-color:transparent}
 .meta{display:flex;flex-direction:column;min-width:0}
 .meta b{font-weight:700;overflow-wrap:anywhere}
-.meta small{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
-.prices{grid-column:1;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
+.meta small{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.prices{grid-column:1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;font-size:13px;color:var(--muted)}
+.price-field{display:flex;flex-direction:column;gap:2px;min-width:0}
+.price{width:110px;min-height:40px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
+.price.bad{border-color:#c0392b;box-shadow:0 0 0 1px #c0392b}
 .prices em{font-style:normal;color:var(--ink);font-weight:600}
 .row .qty{grid-column:2;grid-row:1 / span 2;width:100%;min-height:46px;text-align:center;font-size:17px;font-weight:700;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink)}
 .qty.bad{border-color:var(--bad);color:var(--bad)}
@@ -139,7 +142,7 @@ td.dim{color:var(--muted)}
 }
 .row .stepper{grid-column:2;grid-row:1 / span 2;display:flex;align-items:stretch;gap:4px;min-width:0}
 .row .stepper .qty{grid-column:auto;grid-row:auto;flex:1 1 0;min-width:0;width:auto;padding:0 4px}
-.step{flex:0 0 40px;min-height:46px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-size:20px;font-weight:700;cursor:pointer;line-height:1}
+.step{flex:0 0 44px;min-height:46px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-size:20px;font-weight:700;cursor:pointer;line-height:1}
 .step:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (min-width:640px){ .row .stepper{grid-column:3;grid-row:auto} }
 @media (prefers-reduced-motion: reduce){ .bar i{transition:none} }
@@ -242,6 +245,8 @@ const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'});
 let db=null, loaded=false, saving=false, dirty=false, reqSeq=0;
 let savedItems={};
 let counts={};
+let prices={};
+let savedPrices={};
 let branch=BRANCHES[0].id, date=today(), filterCat='all';
 const branchName=id=>(BRANCHES.find(b=>b.id===id)||{}).name||id;
 const docPath=()=>'counts/'+branch+'_'+date;
@@ -277,8 +282,8 @@ function renderList(){
       html+=`<div class="row${has?' done':''}">
         <div class="meta"><b dir="ltr">${esc(it.name)}</b><small dir="ltr">${esc(it.pack)}</small></div>
         <div class="prices">
-          <span>Pack price <em dir="ltr">${fmt(it.pricePerCtn)}</em></span>
-          <span>Kg price <em dir="ltr">${fmt(it.pricePerKg)}</em></span>
+          <label class="price-field">Pack price<input class="price" dir="ltr" type="text" inputmode="decimal" autocomplete="off" data-id="${it.id}" data-kind="pack" value="${esc(String(prices[it.id]&&prices[it.id].pack!==undefined?prices[it.id].pack:(it.pricePerCtn??'')))}" aria-label="Pack price: ${esc(it.name)}"></label>
+          <label class="price-field">Kg price<input class="price" dir="ltr" type="text" inputmode="decimal" autocomplete="off" data-id="${it.id}" data-kind="kg" value="${esc(String(prices[it.id]&&prices[it.id].kg!==undefined?prices[it.id].kg:(it.pricePerKg??'')))}" aria-label="Kg price: ${esc(it.name)}"></label>
           <button type="button" class="clr" data-clear="${it.id}"${(has&&isAdmin)?'':' hidden'}>Clear</button>
         </div>
         <div class="stepper"><button type="button" class="step" data-step="-1" aria-label="Decrease ${esc(it.name)}">-</button><input class="qty" dir="ltr" type="text" inputmode="decimal" autocomplete="off" data-id="${it.id}" value="${has?v:''}" placeholder="0" aria-label="Quantity on hand: ${esc(it.name)}"><button type="button" class="step" data-step="1" aria-label="Increase ${esc(it.name)}">+</button></div>
@@ -298,7 +303,7 @@ function updateProgress(){
 }
 
 function updateSave(){
-  const bad=document.querySelectorAll('input.qty.bad').length;
+  const bad=document.querySelectorAll('input.qty.bad, input.price.bad').length;
   const n=Object.keys(counts).length;
   const btn=$('save');
   let hint='';
@@ -326,6 +331,8 @@ async function loadCounts(){
     const saved=(data&&data.items)?data.items:{};
     savedItems={...saved};
     counts={...saved,...counts};
+    savedPrices={...((data&&data.prices)||{})};
+    prices={...savedPrices,...prices};
     if(data&&data.counter&&!$('counter').value) $('counter').value=data.counter;
     loaded=true; dirty=false;
     setStatus(data
@@ -342,19 +349,21 @@ async function loadCounts(){
 
 async function save(){
   if(!db||!loaded||saving) return;
-  if(document.querySelectorAll('input.qty.bad').length){ setStatus('Fix the fields marked in red before saving.','warn'); return; }
+  if(document.querySelectorAll('input.qty.bad, input.price.bad').length){ setStatus('Fix the fields marked in red before saving.','warn'); return; }
   const items=isAdmin?{}:{...savedItems};
   for(const [k,v] of Object.entries(counts)) items[k]=v;
   const payload={
     branch, branchName:branchName(branch), date,
     counter:$('counter').value.trim(),
     items, counted:Object.keys(items).length, total:ITEMS.length,
+    prices:{...savedPrices,...prices},
     updatedAt:new Date().toISOString()
   };
   saving=true; updateSave(); setStatus('Saving…');
   try{
     await db.doc(docPath()).set(payload);
     savedItems={...items};
+    savedPrices={...payload.prices};
     dirty=false;
     setStatus(`Saved the count for ${branchName(branch)} on ${date}.`,'ok');
   }catch(e){
@@ -367,12 +376,12 @@ function bind(){
   $('branch').addEventListener('change',e=>{
     branch=e.target.value;
     if(dirty) setStatus('Unsaved changes for the previous branch were discarded.','warn');
-    counts={}; loadCounts();
+    counts={}; prices={}; loadCounts();
   });
   $('date').addEventListener('change',e=>{
     date=e.target.value||today();
     if(dirty) setStatus('Unsaved changes for the previous date were discarded.','warn');
-    counts={}; loadCounts();
+    counts={}; prices={}; loadCounts();
   });
   $('search').addEventListener('input',renderList);
   $('chips').addEventListener('click',e=>{
@@ -380,6 +389,19 @@ function bind(){
     filterCat=b.dataset.cat; renderChips(); renderList();
   });
   $('list').addEventListener('input',e=>{
+    const pin=e.target.closest('input.price');
+    if(pin){
+      const pid=pin.dataset.id, kind=pin.dataset.kind;
+      const praw=pin.value.trim().replace(',','.');
+      const pn=Number(praw);
+      if(praw!==''&&isFinite(pn)&&pn>=0){
+        prices[pid]={...(prices[pid]||{}),[kind]:pn}; pin.classList.remove('bad');
+      } else {
+        pin.classList.add('bad');
+      }
+      dirty=true; updateSave();
+      return;
+    }
     const inp=e.target.closest('input.qty'); if(!inp) return;
     const id=inp.dataset.id;
     const raw=inp.value.trim().replace(',','.');
