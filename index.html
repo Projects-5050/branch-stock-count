@@ -1,0 +1,609 @@
+<title>Branch Stock Count</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Stock count page for the Fareeq Bin Aqool and Just Buns branches. The counter picks a branch and date and enters the quantity on hand for each item, with pack price and kg price shown as listed. Admins get a dashboard with each branch status and item totals.">
+<style>
+/* Layout: a phone-first counting sheet. The setup stays at the top, the items run as one column of rows grouped by category, and the save bar sits at the bottom. */
+:root{
+  --bg:#eef2ef; --surface:#ffffff; --ink:#15302b; --muted:#5b6f68; --line:#d3ddd8;
+  --accent:#0e5b52; --accent-ink:#ffffff; --done:#e6f2ec; --done-ink:#1f6b45;
+  --field:#f6f9f7; --warn:#9a4f0c; --warn-bg:#fbeedd; --bad:#b42318;
+  --display:"Cairo","Segoe UI",Tahoma,Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1b18; --surface:#162825; --ink:#e4eeea; --muted:#9db3ab; --line:#294239;
+    --accent:#4bb3a2; --accent-ink:#0b1714; --done:#1b3a30; --done-ink:#8fe0b5;
+    --field:#10211d; --warn:#f2b679; --warn-bg:#3a2a16; --bad:#ff8a7a;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1b18; --surface:#162825; --ink:#e4eeea; --muted:#9db3ab; --line:#294239;
+  --accent:#4bb3a2; --accent-ink:#0b1714; --done:#1b3a30; --done-ink:#8fe0b5;
+  --field:#10211d; --warn:#f2b679; --warn-bg:#3a2a16; --bad:#ff8a7a;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--display);font-size:15px;line-height:1.5;-webkit-text-size-adjust:100%}
+#app{
+  max-width:880px;margin:0 auto;min-height:100%;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+  padding-top:14px;
+}
+h1{margin:0;font-size:24px;font-weight:700;line-height:1.25;text-wrap:balance}
+h2{margin:0;font-size:15px;font-weight:700}
+.eyebrow{margin:0 0 4px;color:var(--muted);font-size:13px;letter-spacing:.02em}
+.top{display:flex;flex-direction:column;gap:14px;padding-bottom:14px}
+.setup{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.setup label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);min-width:0}
+.setup label:first-child{grid-column:1 / -1}
+input,select,button{font:inherit;color:inherit}
+select,input[type="date"],input[type="text"],input[type="search"]{
+  width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);
+}
+select:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.status{min-height:0;font-size:14px;color:var(--muted)}
+.status:empty{display:none}
+.status.ok{color:var(--done-ink)}
+.status.warn{color:var(--warn);background:var(--warn-bg);padding:8px 12px;border-radius:10px}
+
+.tools{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0 12px;display:flex;flex-direction:column;gap:10px}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;min-height:36px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.progress{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted)}
+.bar{flex:1;height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .2s ease}
+.tabnum,.qty,.prices em{font-variant-numeric:tabular-nums}
+
+.group{margin-top:18px}
+.group h2{display:flex;justify-content:space-between;align-items:center;padding:6px 2px 8px;color:var(--muted);font-size:13px;letter-spacing:.02em}
+.group h2 span{font-variant-numeric:tabular-nums}
+.row{
+  display:grid;grid-template-columns:minmax(0,1fr) 116px;gap:4px 12px;align-items:center;
+  background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;
+}
+.row.done{background:var(--done);border-color:transparent}
+.meta{display:flex;flex-direction:column;min-width:0}
+.meta b{font-weight:700;overflow-wrap:anywhere}
+.meta small{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.prices{grid-column:1;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
+.prices em{font-style:normal;color:var(--ink);font-weight:600}
+.row .qty{grid-column:2;grid-row:1 / span 2;width:100%;min-height:46px;text-align:center;font-size:17px;font-weight:700;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink)}
+.qty.bad{border-color:var(--bad);color:var(--bad)}
+.empty{color:var(--muted);text-align:center;padding:40px 0}
+
+.savebar{
+  position:sticky;bottom:0;z-index:6;margin:14px calc(-1 * max(16px, env(safe-area-inset-left, 0px))) 0;
+  padding:12px max(16px, env(safe-area-inset-left, 0px)) 14px max(16px, env(safe-area-inset-left, 0px));
+  background:var(--surface);border-top:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+}
+.savebar span{font-size:13px;color:var(--muted);min-width:0}
+.primary{min-height:46px;padding:10px 22px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:700;cursor:pointer;flex:0 0 auto}
+.primary:disabled{opacity:.45;cursor:not-allowed}
+@media (min-width:640px){
+  .setup{grid-template-columns:1.4fr 1fr 1fr}
+  .setup label:first-child{grid-column:auto}
+  .row{grid-template-columns:minmax(0,1fr) 200px 130px}
+  .prices{grid-column:auto;flex-direction:column;gap:0;align-items:flex-start}
+  .row .qty{grid-column:3;grid-row:auto}
+}
+/* Admin view: shown only to people who can edit the artifact. Same tokens, one column on phones, a scrollable table for item totals. */
+#admin{display:none;padding-top:14px;padding-bottom:40px}
+#app[data-view="admin"] #admin{display:block}
+#app[data-view="admin"] .setup,#app[data-view="admin"] .tools,#app[data-view="admin"] #list,#app[data-view="admin"] .savebar{display:none}
+.modes{display:flex;gap:8px}
+.modes[hidden]{display:none!important}
+.admin-tools{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:6px}
+.admin-tools label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);flex:1 1 180px;min-width:0}
+.ghost{min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;font-weight:700}
+.sect{font-size:15px;margin:18px 0 8px}
+.br-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+.brc{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.brc b{display:block;font-weight:700}
+.brc small{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.pill{display:inline-block;margin-top:6px;font-size:12px;padding:2px 10px;border-radius:999px;background:var(--done);color:var(--done-ink)}
+.pill.none{background:var(--warn-bg);color:var(--warn)}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+table{border-collapse:collapse;min-width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+th{color:var(--muted);font-weight:700;background:var(--surface)}
+th:first-child,td:first-child{text-align:start;position:sticky;right:0;background:var(--surface);z-index:1}
+td:last-child,th:last-child{font-weight:700}
+td.dim{color:var(--muted)}
+.clr{min-height:32px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer;font-size:12px}
+.clr[hidden]{display:none!important}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.danger{color:var(--bad)}
+.armed{background:var(--bad);color:#fff;border-color:var(--bad)}
+#gate{max-width:440px;margin:40px auto 0;padding-top:12px}
+#gate[hidden]{display:none!important}
+.gate-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:14px}
+.gate-card label,.pw-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);min-width:0}
+.gate-card .primary{width:100%}
+.pw-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
+.pw-form label{flex:1 1 160px}
+.pw-form .status{flex-basis:100%}
+@media (prefers-reduced-motion: reduce){ .bar i{transition:none} }
+</style>
+
+  <section id="gate" aria-label="Sign in" hidden>
+    <div class="gate-card">
+      <p class="eyebrow">FAREEQ BIN AQOOL · JUST BUNS</p>
+      <h1>Branch Stock Count</h1>
+      <label>Branch or admin
+        <select id="gateBranch"></select>
+      </label>
+      <label>Password
+        <input id="gatePw" type="password" autocomplete="current-password">
+      </label>
+      <button id="gateGo" class="primary" type="button">Sign in</button>
+      <p id="gateMsg" class="status warn" hidden></p>
+    </div>
+  </section>
+
+<div id="app" dir="ltr" lang="en" data-view="entry" hidden>
+  <header class="top">
+    <div>
+      <p class="eyebrow">FAREEQ BIN AQOOL · JUST BUNS</p>
+      <h1>Branch Stock Count</h1>
+    </div>
+    <div class="setup">
+      <label>Branch
+        <select id="branch"></select>
+      </label>
+      <label>Date
+        <input id="date" type="date">
+      </label>
+      <label>Counted by
+        <input id="counter" type="text" maxlength="60" placeholder="optional">
+      </label>
+    </div>
+    <nav class="modes" id="modes" aria-label="View" hidden>
+      <button type="button" class="chip" id="tabEnter" aria-pressed="true">Count</button>
+      <button type="button" class="chip" id="tabAdmin" aria-pressed="false">Admin</button>
+    </nav>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+  </header>
+
+  <section class="tools">
+    <input id="search" type="search" placeholder="Search items" aria-label="Search items">
+    <div class="chips" id="chips" role="group" aria-label="Category"></div>
+    <div class="progress">
+      <div class="bar"><i id="bar"></i></div>
+      <span id="count" class="tabnum"></span>
+    </div>
+  </section>
+
+  <main id="list"></main>
+
+  <footer class="savebar">
+    <span id="hint"></span>
+    <button id="save" class="primary" type="button" disabled>Save count</button>
+  </footer>
+
+  <section id="admin" aria-label="Admin dashboard">
+    <div class="admin-tools">
+      <label>Date
+        <input id="adminDate" type="date">
+      </label>
+      <button type="button" id="adminRefresh" class="ghost">Refresh</button>
+    </div>
+    <div id="adminSummary"></div>
+    <h2 class="sect">Passwords</h2>
+    <div class="pw-form">
+      <label>For
+        <select id="pwTarget"></select>
+      </label>
+      <label>New password
+        <input id="pwNew" type="text" autocomplete="off">
+      </label>
+      <button type="button" id="pwSave" class="ghost">Save password</button>
+      <p id="pwMsg" class="status"></p>
+    </div>
+    <h2 class="sect">Quantities on hand per item</h2>
+    <div class="tablewrap"><table id="adminTable"></table></div>
+  </section>
+</div>
+
+<script>
+const BRANCHES=[
+  {id:'b1',name:'Sitra'},{id:'b2',name:'Zinj'},{id:'b3',name:'Aali'},
+  {id:'b4',name:'Sanad'},{id:'b5',name:'Muharraq'},{id:'b6',name:'Jeblat Hebshi'},
+  {id:'b7',name:'Saar'},{id:'b8',name:'Hamad Town'},{id:'b9',name:'Malikya'}
+];
+const CATS={GROCERY:'Grocery',BEANS:'Beans',MASALA:'Spices',BEVERAG:'Beverages',MEAT:'Meat',CLEANING:'Cleaning',PACKING:'Packing',OTHER:'Other',VEGETABLE:'Vegetables'};
+const ITEMS=[{"name": "TOMATO PASTE", "cat": "GROCERY", "pack": "2.2KG/1PCS", "packQty": 4.5, "pricePerCtn": 2.53, "pricePerKg": 0.562222}, {"name": "WHITE RICE", "cat": "GROCERY", "pack": "20KG/BAG", "packQty": 20, "pricePerCtn": 6, "pricePerKg": 0.3}, {"name": "HAREESH", "cat": "GROCERY", "pack": "1KG", "packQty": 15, "pricePerCtn": 0.42, "pricePerKg": 0.028}, {"name": "BIRYANI RICE", "cat": "GROCERY", "pack": "20KG/1BAG", "packQty": 20, "pricePerCtn": 11.2, "pricePerKg": 0.56}, {"name": "SUGAR", "cat": "GROCERY", "pack": "1KG", "packQty": 50, "pricePerCtn": 14.3, "pricePerKg": 0.286}, {"name": "VEGETABLE OIL", "cat": "GROCERY", "pack": "17LTR/1TIN", "packQty": 17, "pricePerCtn": 11.44, "pricePerKg": 0.672941}, {"name": "YEAST POWDER", "cat": "GROCERY", "pack": "1PCS", "packQty": 1, "pricePerCtn": 1.9, "pricePerKg": 1.9}, {"name": "ANAR JUICE", "cat": "GROCERY", "pack": "1 PCS/1LTR", "packQty": 1, "pricePerCtn": 0.78, "pricePerKg": 0.78}, {"name": "MACRONI", "cat": "GROCERY", "pack": "24PC/CTN", "packQty": 24, "pricePerCtn": 11.88, "pricePerKg": 0.495}, {"name": "BALALEET", "cat": "GROCERY", "pack": "20PC/CTN", "packQty": 24, "pricePerCtn": 13.1, "pricePerKg": 0.545833}, {"name": "CHEESE", "cat": "GROCERY", "pack": "6PCS/1CTN", "packQty": 1, "pricePerCtn": 3.08, "pricePerKg": 3.08}, {"name": "HALLUMI CHEESE", "cat": "GROCERY", "pack": "250GM/PKT", "packQty": 1, "pricePerCtn": 1, "pricePerKg": 1}, {"name": "CHEESE SLICE", "cat": "GROCERY", "pack": "2.27KG/PKT", "packQty": 2.27, "pricePerCtn": 5.3, "pricePerKg": 2.334802}, {"name": "MAHIYAWA", "cat": "GROCERY", "pack": "1 PCS/1LTR", "packQty": 1.15, "pricePerCtn": 1.1, "pricePerKg": 0.956522}, {"name": "MAGGI", "cat": "GROCERY", "pack": "24*1PKT(1PKT*48)", "packQty": 24, "pricePerCtn": 2.4, "pricePerKg": 0.1}, {"name": "RED TEA BAG", "cat": "GROCERY", "pack": "100*1PKT", "packQty": 100, "pricePerCtn": 1.1, "pricePerKg": 0.011}, {"name": "TEA", "cat": "GROCERY", "pack": "5KG/1PKT", "packQty": 5, "pricePerCtn": 8.5, "pricePerKg": 1.7}, {"name": "TEA TQI", "cat": "GROCERY", "pack": "5KG/1PKT", "packQty": 5, "pricePerCtn": 11, "pricePerKg": 2.2}, {"name": "SAMBOSA PATTY", "cat": "GROCERY", "pack": "100PCS/1PKT", "packQty": 100, "pricePerCtn": 1.298, "pricePerKg": 0.01298}, {"name": "SAMBOSA CHEESE", "cat": "GROCERY", "pack": "100PCS/1PKT", "packQty": 100, "pricePerCtn": 2.5, "pricePerKg": 0.025}, {"name": "QEEMAT SYRUP", "cat": "GROCERY", "pack": "1PCS/250GM", "packQty": 1, "pricePerCtn": 1.25, "pricePerKg": 1.25}, {"name": "MAYONNAISE", "cat": "GROCERY", "pack": "4*3.7ltr/ctn", "packQty": 3.7, "pricePerCtn": 5.5, "pricePerKg": 1.486486}, {"name": "BUTTER", "cat": "GROCERY", "pack": "2.5KG/1PKT", "packQty": 2.5, "pricePerCtn": 2.2, "pricePerKg": 0.88}, {"name": "MUSTARD", "cat": "GROCERY", "pack": "1PCS", "packQty": 1, "pricePerCtn": 0.935, "pricePerKg": 0.935}, {"name": "DILL PICKLE", "cat": "GROCERY", "pack": "17LTR/1TIN", "packQty": 1, "pricePerCtn": 1.37, "pricePerKg": 1.37}, {"name": "COOKING CREAM", "cat": "GROCERY", "pack": "1PCS/1LTR", "packQty": 1, "pricePerCtn": 1.98, "pricePerKg": 1.98}, {"name": "TUNA", "cat": "GROCERY", "pack": "1PCS", "packQty": 1, "pricePerCtn": 0.5, "pricePerKg": 0.5}, {"name": "TAHINA", "cat": "GROCERY", "pack": "9KG/1TIN", "packQty": 15, "pricePerCtn": 16.5, "pricePerKg": 1.1}, {"name": "HASH BROWN", "cat": "GROCERY", "pack": "2.5KG/1PKT", "packQty": 2.5, "pricePerCtn": 3.75, "pricePerKg": 1.5}, {"name": "MUSHROOM", "cat": "GROCERY", "pack": "2.84KG/1TIN", "packQty": 2.8, "pricePerCtn": 2.09, "pricePerKg": 0.746429}, {"name": "KABAB FLOUR", "cat": "GROCERY", "pack": "15KG/1BAG", "packQty": 15, "pricePerCtn": 8.8, "pricePerKg": 0.586667}, {"name": "FLOUR (BROWN )", "cat": "GROCERY", "pack": "50KG/1BAG", "packQty": 50, "pricePerCtn": 5, "pricePerKg": 0.1}, {"name": "FLOUR (WHEAT)", "cat": "GROCERY", "pack": "50KG/1BAG", "packQty": 50, "pricePerCtn": 5, "pricePerKg": 0.1}, {"name": "TEA MILK", "cat": "GROCERY", "pack": "1PCS", "packQty": 1, "pricePerCtn": 0.25, "pricePerKg": 0.25}, {"name": "FOUL", "cat": "GROCERY", "pack": "24PCS/CTN", "packQty": 24, "pricePerCtn": 9.9, "pricePerKg": 0.4125}, {"name": "FASULIA", "cat": "GROCERY", "pack": "24PCS/CTN", "packQty": 24, "pricePerCtn": 10.56, "pricePerKg": 0.44}, {"name": "FALAFEL", "cat": "GROCERY", "pack": "25PCS/1PKT", "packQty": 25, "pricePerCtn": 1.155, "pricePerKg": 0.0462}, {"name": "HUMMUS", "cat": "GROCERY", "pack": "1 PCS", "packQty": 1, "pricePerCtn": 0.33, "pricePerKg": 0.33}, {"name": "ROYAL OKRA", "cat": "GROCERY", "pack": "1 PKT", "packQty": 1, "pricePerCtn": 0.41, "pricePerKg": 0.41}, {"name": "GREEN PEAS (QEEMA)", "cat": "GROCERY", "pack": "24PCS/CTN", "packQty": 1, "pricePerCtn": 0.35, "pricePerKg": 0.35}, {"name": "GREEN PEAS (Bait Khas)R.N", "cat": "GROCERY", "pack": "24PCS/CTN", "packQty": 24, "pricePerCtn": 7.48, "pricePerKg": 0.311667}, {"name": "OLIVE OIL", "cat": "GROCERY", "pack": "4LTR/1TIN", "packQty": 4, "pricePerCtn": 8.25, "pricePerKg": 2.0625}, {"name": "LEMON LIQUID", "cat": "GROCERY", "pack": "1LTR", "packQty": 1, "pricePerCtn": 0.61, "pricePerKg": 0.61}, {"name": "ROSE WATER", "cat": "GROCERY", "pack": ".450ML/1BTL", "packQty": 1, "pricePerCtn": 0.16, "pricePerKg": 0.16}, {"name": "TAMARIND PASTE", "cat": "GROCERY", "pack": "1LTR", "packQty": 1, "pricePerCtn": 0.935, "pricePerKg": 0.935}, {"name": "ASEEL GHEE", "cat": "GROCERY", "pack": "4.6KG/1TIN", "packQty": 4.6, "pricePerCtn": 5.7, "pricePerKg": 1.23913}, {"name": "VINEGAR", "cat": "GROCERY", "pack": "4PCS/CTN", "packQty": 1, "pricePerCtn": 0.704, "pricePerKg": 0.704}, {"name": "SODIUM BICARBONATE", "cat": "GROCERY", "pack": "25KG/1BAG", "packQty": 25, "pricePerCtn": 7.5, "pricePerKg": 0.3}, {"name": "YELLOW/RED COLOUR", "cat": "GROCERY", "pack": "1PCS", "packQty": 1, "pricePerCtn": 0.44, "pricePerKg": 0.44}, {"name": "FRENCH FRYS", "cat": "GROCERY", "pack": "4*2.5 KG/1CTN", "packQty": 2.5, "pricePerCtn": 2.75, "pricePerKg": 1.1}, {"name": "KISHMISH", "cat": "GROCERY", "pack": "10kg/1ctn", "packQty": 1, "pricePerCtn": 1.75, "pricePerKg": 1.75}, {"name": "BAKING POWDER (LARGE)", "cat": "GROCERY", "pack": "4500g/PC", "packQty": 1, "pricePerCtn": 2.2, "pricePerKg": 2.2}, {"name": "QEEMAT POWDER", "cat": "GROCERY", "pack": "1KG/PKT", "packQty": 1, "pricePerCtn": 1.595, "pricePerKg": 1.595}, {"name": "ROSE SYRUP", "cat": "GROCERY", "pack": ".750ML*12BTL", "packQty": 1, "pricePerCtn": 1.65, "pricePerKg": 1.375}, {"name": "EGG", "cat": "GROCERY", "pack": "12TRAY/1CTN", "packQty": 12, "pricePerCtn": 14.4, "pricePerKg": 1.2}, {"name": "GREEN LENTILS", "cat": "GROCERY", "pack": "15KG/BAG", "packQty": 15, "pricePerCtn": 7.26, "pricePerKg": 0.484}, {"name": "BAGELA", "cat": "GROCERY", "pack": "15KG/BAG", "packQty": 15, "pricePerCtn": 11.5, "pricePerKg": 0.766667}, {"name": "CHANA DAL", "cat": "BEANS", "pack": "15KG/BAG", "packQty": 15, "pricePerCtn": 10.56, "pricePerKg": 0.704}, {"name": "MASOOR DAL", "cat": "BEANS", "pack": "15KG/BAG", "packQty": 15, "pricePerCtn": 6.6, "pricePerKg": 0.44}, {"name": "MOONG DAL", "cat": "BEANS", "pack": "15KG/BAG", "packQty": 15, "pricePerCtn": 12.127, "pricePerKg": 0.808467}, {"name": "WHITE KIDNEY BEANS", "cat": "BEANS", "pack": "15KG/BAG", "packQty": 15, "pricePerCtn": 11.51, "pricePerKg": 0.767333}, {"name": "BLACK EYE BEAN", "cat": "BEANS", "pack": "15KG/BAG", "packQty": 15, "pricePerCtn": 9, "pricePerKg": 0.6}, {"name": "CHICK PEAS", "cat": "BEANS", "pack": "25KG/BAG", "packQty": 25, "pricePerCtn": 22, "pricePerKg": 0.88}, {"name": "MIX MASALA", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 1.5, "pricePerKg": 1.5}, {"name": "SALT", "cat": "MASALA", "pack": "20KG/BAG", "packQty": 20, "pricePerCtn": 3, "pricePerKg": 0.15}, {"name": "CORIANDER POWDER", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 0.99, "pricePerKg": 0.99}, {"name": "TURMERIC POWDER", "cat": "MASALA", "pack": "1kg", "packQty": 1, "pricePerCtn": 1.65, "pricePerKg": 1.65}, {"name": "CURRY POWDER", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 1.815, "pricePerKg": 1.815}, {"name": "CLOVE", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 6.49, "pricePerKg": 6.49}, {"name": "CUMMIN WHOLE", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 3.08, "pricePerKg": 3.08}, {"name": "CUMMIN  POWDER", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 2.2, "pricePerKg": 2.2}, {"name": "WHOLE DARSEEN", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 2.86, "pricePerKg": 2.86}, {"name": "DARSEEN POWDER", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 3.19, "pricePerKg": 3.19}, {"name": "GREEN CARDAMOM", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 16, "pricePerKg": 16}, {"name": "CARDAMOM POWDER", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 15.4, "pricePerKg": 15.4}, {"name": "BLACK PEPPER WHOLE", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 4.95, "pricePerKg": 4.95}, {"name": "BLACK PEPPER POWDER", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 2.42, "pricePerKg": 2.42}, {"name": "RED CHILLI POWDER", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 2.145, "pricePerKg": 2.145}, {"name": "ROUND RED CHILLI", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 3.3, "pricePerKg": 3.3}, {"name": "BLACK LEMON POWDER", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": null, "pricePerKg": 0}, {"name": "BLACK LEMON WHOLE", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": null, "pricePerKg": 0}, {"name": "TANDOORI MASALA", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 3.85, "pricePerKg": 3.85}, {"name": "SESAME SEED", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 1.73, "pricePerKg": 1.73}, {"name": "CAYENNE CHILLI POWDER", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 0, "pricePerKg": 0}, {"name": "CRUSHED RED CHILLI", "cat": "MASALA", "pack": "1KG", "packQty": 1, "pricePerCtn": 2.9, "pricePerKg": 2.9}, {"name": "SOFT DRINKS", "cat": "BEVERAG", "pack": "24PCS/CTN", "packQty": 24, "pricePerCtn": 5.8498, "pricePerKg": 0.243742}, {"name": "WATER", "cat": "BEVERAG", "pack": "12PCS/CTN", "packQty": 12, "pricePerCtn": 0.8, "pricePerKg": 0.066667}, {"name": "ALUMINUM FOIL", "cat": "PACKING", "pack": "6PC/CTN", "packQty": 1, "pricePerCtn": 4.95, "pricePerKg": 4.95}, {"name": "CLING FILM", "cat": "PACKING", "pack": "4PCS/ctn", "packQty": 1, "pricePerCtn": 1.82, "pricePerKg": 1.82}, {"name": "SPOON", "cat": "PACKING", "pack": "40PKT/CTN", "packQty": 20, "pricePerCtn": 4.4, "pricePerKg": 0.22}, {"name": "BIN AQOOL PRINT BAG", "cat": "PACKING", "pack": "1KG", "packQty": 1, "pricePerCtn": 1.2, "pricePerKg": 1.2}, {"name": "PLASTIC BAG (S)", "cat": "PACKING", "pack": "1KG", "packQty": 20, "pricePerCtn": 12.31, "pricePerKg": 0.6155}, {"name": "PLASTIC BAG (M)", "cat": "PACKING", "pack": "1KG", "packQty": 20, "pricePerCtn": 12.31, "pricePerKg": 0.6155}, {"name": "PLASTIC BAG (XL)", "cat": "PACKING", "pack": "1KG", "packQty": 20, "pricePerCtn": 12.31, "pricePerKg": 0.6155}, {"name": "WHITE PAPER BAG NO.1,2,3", "cat": "PACKING", "pack": "4KG/CTN", "packQty": 4, "pricePerCtn": 3.85, "pricePerKg": 0.9625}, {"name": "TEA CUP", "cat": "PACKING", "pack": "1PKT(50PCS)", "packQty": 50, "pricePerCtn": 0.715, "pricePerKg": 0.0143}, {"name": "TEA CUP  LID(cover)", "cat": "PACKING", "pack": "1PKT(50PCS)", "packQty": 50, "pricePerCtn": 0.522, "pricePerKg": 0.01044}, {"name": "ALUMINUM CONTAINER (S)", "cat": "PACKING", "pack": "1CTN*1000PCS", "packQty": 250, "pricePerCtn": 3.08, "pricePerKg": 0.01232}, {"name": "ALUMINUM CONTAINER (M)", "cat": "PACKING", "pack": "1CTN*400PCS", "packQty": 100, "pricePerCtn": 6.82, "pricePerKg": 0.0682}, {"name": "ALUMINUM CONTAINER (L)", "cat": "PACKING", "pack": "1CTN*100PCS", "packQty": 100, "pricePerCtn": 12.199, "pricePerKg": 0.12199}, {"name": "DALA", "cat": "PACKING", "pack": "1 PCS.", "packQty": 1, "pricePerCtn": 1.9, "pricePerKg": 1.9}, {"name": "TISSUE", "cat": "CLEANING", "pack": "10PCS/CTN", "packQty": 36, "pricePerCtn": 4.2, "pricePerKg": 0.116667}, {"name": "GARBAGE BAG", "cat": "CLEANING", "pack": "1PKT", "packQty": 1, "pricePerCtn": 1.01, "pricePerKg": 1.01}, {"name": "HAND GLOVES", "cat": "CLEANING", "pack": "1PCS", "packQty": 1, "pricePerCtn": 0.935, "pricePerKg": 0.935}, {"name": "MAXI ROLL", "cat": "CLEANING", "pack": "6PCS/CTN", "packQty": 6, "pricePerCtn": 4.2, "pricePerKg": 0.7}, {"name": "DISH WASHING LIQUID", "cat": "CLEANING", "pack": "1PCS/30LTR", "packQty": 30, "pricePerCtn": 6.05, "pricePerKg": 0.201667}, {"name": "CLOROX BLEACH", "cat": "CLEANING", "pack": "1PCS/30LTR", "packQty": 30, "pricePerCtn": 4.95, "pricePerKg": 0.165}, {"name": "HAND WASH LIQUID", "cat": "CLEANING", "pack": "1PCS/5LTR", "packQty": 5, "pricePerCtn": 2.2, "pricePerKg": 0.44}, {"name": "SOFRA ROLL", "cat": "CLEANING", "pack": "1PCS", "packQty": 10, "pricePerCtn": 2.64, "pricePerKg": 0.264}, {"name": "GREEN SPONGE", "cat": "CLEANING", "pack": "1PKT/5PCS", "packQty": 5, "pricePerCtn": 0.825, "pricePerKg": 0.165}, {"name": "STEEL SPONGE", "cat": "CLEANING", "pack": "1PKT*6PCS", "packQty": 1, "pricePerCtn": 0.33, "pricePerKg": 0.33}, {"name": "DETERGENT POWDER", "cat": "CLEANING", "pack": "1BAG*25KG", "packQty": 25, "pricePerCtn": 0, "pricePerKg": 0}, {"name": "BEEF  SLICE", "cat": "MEAT", "pack": ".900 GRM(1PKT)", "packQty": 1, "pricePerCtn": 3.19, "pricePerKg": 3.19}, {"name": "KEEMA (MEAT)", "cat": "MEAT", "pack": "1KG", "packQty": 1, "pricePerCtn": 1.76, "pricePerKg": 1.76}, {"name": "CHICKEN", "cat": "MEAT", "pack": "1KG", "packQty": 1, "pricePerCtn": 1.65, "pricePerKg": 1.65}, {"name": "CHICKEN BREAST", "cat": "MEAT", "pack": "2KG*5/CTN", "packQty": 10, "pricePerCtn": 15.95, "pricePerKg": 1.595}, {"name": "BEEF LIVER", "cat": "MEAT", "pack": "1*.9KG/CTN", "packQty": 9, "pricePerCtn": 17.05, "pricePerKg": 1.894444}, {"name": "CHICKEN LIVER", "cat": "MEAT", "pack": "20*450GM/1CTN", "packQty": 20, "pricePerCtn": 11, "pricePerKg": 0.55}, {"name": "BEEF MINCE(DALL)", "cat": "MEAT", "pack": "20*400G/CTN", "packQty": 20, "pricePerCtn": 5.5, "pricePerKg": 0.275}, {"name": "ZINGER CHICKEN", "cat": "MEAT", "pack": "1KG*10/1CTN", "packQty": 10, "pricePerCtn": 22, "pricePerKg": 2.2}, {"name": "SMOKED TURKEY BREAST", "cat": "MEAT", "pack": "500GM/1PKT", "packQty": 1, "pricePerCtn": 3.08, "pricePerKg": 3.08}, {"name": "LABNEH", "cat": "GROCERY", "pack": "2KG/1PCS", "packQty": 2, "pricePerCtn": 3.64, "pricePerKg": 1.82}, {"name": "THERMAL ROLL SMALL", "cat": "OTHER", "pack": "5PCS/1PKT", "packQty": 1, "pricePerCtn": 0, "pricePerKg": 0}, {"name": "THERMAL ROLL BIG", "cat": "OTHER", "pack": "10PCS/1PKT", "packQty": 10, "pricePerCtn": 2.75, "pricePerKg": 0.275}, {"name": "NO. 1 CONTAINER", "cat": "PACKING", "pack": "500PCS/CTN", "packQty": 500, "pricePerCtn": 12.98, "pricePerKg": 0.02596}, {"name": "N0. 1 LID", "cat": "PACKING", "pack": "500PCS/CTN", "packQty": 500, "pricePerCtn": null, "pricePerKg": 0}, {"name": "NO. 3 CONTAINER", "cat": "PACKING", "pack": "300PCS/CTN", "packQty": 150, "pricePerCtn": 6.16, "pricePerKg": 0.041067}, {"name": "N0. 3 LID", "cat": "PACKING", "pack": "300PCS/CTN", "packQty": 150, "pricePerCtn": null, "pricePerKg": 0}, {"name": "NO. 4 CONTAINER", "cat": "PACKING", "pack": "300PCS/CTN", "packQty": 150, "pricePerCtn": 9.24, "pricePerKg": 0.0616}, {"name": "N0. 4 LID", "cat": "PACKING", "pack": "300PCS/CTN", "packQty": 150, "pricePerCtn": null, "pricePerKg": 0}, {"name": "NO. 5 CONTAINER", "cat": "PACKING", "pack": "150PCS/CTN", "packQty": 150, "pricePerCtn": 18.04, "pricePerKg": 0.120267}, {"name": "N0. 5 LID", "cat": "PACKING", "pack": "150PCS/CTN", "packQty": 150, "pricePerCtn": null, "pricePerKg": 0}, {"name": "JUST BUNS SINGLE BOX", "cat": "PACKING", "pack": "1PCS", "packQty": 1, "pricePerCtn": 0.07, "pricePerKg": 0.07}, {"name": "JUST BUNS SMALL BOX", "cat": "PACKING", "pack": "300PCS/CTN", "packQty": 300, "pricePerCtn": 32.67, "pricePerKg": 0.1089}, {"name": "JUST BUNS MEDI BOX", "cat": "PACKING", "pack": "250PCS/CTN", "packQty": 250, "pricePerCtn": 33, "pricePerKg": 0.132}, {"name": "JUST BUNS BIG BOX", "cat": "PACKING", "pack": "100PCS/CTN", "packQty": 100, "pricePerCtn": 46.1, "pricePerKg": 0.461}, {"name": "JUSTBUN BAG", "cat": "PACKING", "pack": "250PCS/CTN", "packQty": 250, "pricePerCtn": 45.1, "pricePerKg": 0.1804}, {"name": "BUTTER PAPER", "cat": "PACKING", "pack": "100PCS/PKT", "packQty": 300, "pricePerCtn": 12.32, "pricePerKg": 0.041067}, {"name": "FRENCH FRIES POUCH", "cat": "PACKING", "pack": "100PCS/PKT", "packQty": 100, "pricePerCtn": 2.75, "pricePerKg": 0.0275}, {"name": "TALABAT SMALL BOX", "cat": "PACKING", "pack": "50PCS/CTN", "packQty": 50, "pricePerCtn": 9.9, "pricePerKg": 0.198}, {"name": "TALABAT BIG BOX", "cat": "PACKING", "pack": "50PCS/CTN", "packQty": 50, "pricePerCtn": 20.625, "pricePerKg": 0.4125}, {"name": "RED ONION", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 0.35, "pricePerKg": 0.35}, {"name": "POTATO", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 0.3, "pricePerKg": 0.3}, {"name": "TOMATO", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 0.4, "pricePerKg": 0.4}, {"name": "COULIFLOWER", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 0.8, "pricePerKg": 0.8}, {"name": "CORINDER LEAVES", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 0.075, "pricePerKg": 0.075}, {"name": "CUCUMBER", "cat": "VEGETABLE", "pack": "1KG", "packQty": 1, "pricePerCtn": 0.38, "pricePerKg": 0.38}, {"name": "PARSELY", "cat": "VEGETABLE", "pack": "1PCS", "packQty": 1, "pricePerCtn": 0.07, "pricePerKg": 0.07}, {"name": "SPINACH", "cat": "VEGETABLE", "pack": "1PCS", "packQty": 1, "pricePerCtn": 0.02, "pricePerKg": 0.02}, {"name": "DILL LEAVES", "cat": "VEGETABLE", "pack": "1PCS", "packQty": 1, "pricePerCtn": 0.02, "pricePerKg": 0.02}, {"name": "BAGAL", "cat": "VEGETABLE", "pack": "1PCS", "packQty": 1, "pricePerCtn": 0.02, "pricePerKg": 0.02}, {"name": "EGGPLANT", "cat": "VEGETABLE", "pack": "1KG", "packQty": 1, "pricePerCtn": 0.4, "pricePerKg": 0.4}, {"name": "LEMON", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 0.625, "pricePerKg": 0.625}, {"name": "MINT LEAVES", "cat": "VEGETABLE", "pack": "1PCS", "packQty": 1, "pricePerCtn": 0.09, "pricePerKg": 0.09}, {"name": "OKRA", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 1.5, "pricePerKg": 1.5}, {"name": "GREEN CHILLY", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 1, "pricePerKg": 1}, {"name": "CARROT", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 0.775, "pricePerKg": 0.775}, {"name": "GARLIC", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 1.4, "pricePerKg": 1.4}, {"name": "CABBAGE WHITE", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 0.225, "pricePerKg": 0.225}, {"name": "GINGER", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 1.2, "pricePerKg": 1.2}, {"name": "CHILLY LONG", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 1, "pricePerKg": 1}, {"name": "GREEN CAPSICUM", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 0.6, "pricePerKg": 0.6}, {"name": "ICEBERG LITTUS", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 0.8, "pricePerKg": 0.8}, {"name": "CURRY LEAVES", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 0, "pricePerKg": 0}, {"name": "BABY MARROW", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 0.6, "pricePerKg": 0.6}, {"name": "BITTER GOURD", "cat": "VEGETABLE", "pack": "1/KG", "packQty": 1, "pricePerCtn": 0.8, "pricePerKg": 0.8}, {"name": "JELLY", "cat": "VEGETABLE", "pack": "1*100GM", "packQty": 1, "pricePerCtn": 0.302, "pricePerKg": 0.302}, {"name": "AWAL", "cat": "VEGETABLE", "pack": "1KG*6/CTN", "packQty": 1, "pricePerCtn": 0.5, "pricePerKg": 0.5}, {"name": "CUSTRAD", "cat": "VEGETABLE", "pack": ".450GM/1 TIN", "packQty": 1, "pricePerCtn": 1.1, "pricePerKg": 1.1}, {"name": "BUGER BUNS", "cat": "VEGETABLE", "pack": "3PCS/1PKT", "packQty": 1, "pricePerCtn": 0.099, "pricePerKg": 0.099}];
+ITEMS.forEach((it,i)=>{ it.id='i'+i; });
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=v=>v==null?'—':String(Math.round(v*1000)/1000);
+const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'});
+
+let db=null, loaded=false, saving=false, dirty=false, reqSeq=0;
+let savedItems={};
+let counts={};
+let branch=BRANCHES[0].id, date=today(), filterCat='all';
+const branchName=id=>(BRANCHES.find(b=>b.id===id)||{}).name||id;
+const docPath=()=>'counts/'+branch+'_'+date;
+
+function setStatus(msg,kind){
+  const el=$('status');
+  el.textContent=msg||'';
+  el.className='status'+(kind?' '+kind:'');
+}
+
+function renderChips(){
+  const cats=[...new Set(ITEMS.map(i=>i.cat))];
+  const all=[['all','All']].concat(cats.map(c=>[c,CATS[c]||c]));
+  $('chips').innerHTML=all.map(([k,l])=>`<button type="button" class="chip" data-cat="${esc(k)}" aria-pressed="${k===filterCat}">${esc(l)}</button>`).join('');
+}
+
+function renderList(){
+  const q=$('search').value.trim().toLowerCase();
+  const groups=new Map();
+  for(const it of ITEMS){
+    if(filterCat!=='all'&&it.cat!==filterCat) continue;
+    if(q&&!(it.name.toLowerCase().includes(q)||String(it.pack).toLowerCase().includes(q))) continue;
+    if(!groups.has(it.cat)) groups.set(it.cat,[]);
+    groups.get(it.cat).push(it);
+  }
+  let html='';
+  if(!groups.size) html='<p class="empty">No items match the search.</p>';
+  for(const [cat,list] of groups){
+    html+=`<section class="group"><h2>${esc(CATS[cat]||cat)}<span>${list.length} items</span></h2>`;
+    for(const it of list){
+      const v=counts[it.id];
+      const has=v!==undefined;
+      html+=`<div class="row${has?' done':''}">
+        <div class="meta"><b dir="ltr">${esc(it.name)}</b><small dir="ltr">${esc(it.pack)}</small></div>
+        <div class="prices">
+          <span>Pack price <em dir="ltr">${fmt(it.pricePerCtn)}</em></span>
+          <span>Kg price <em dir="ltr">${fmt(it.pricePerKg)}</em></span>
+          <button type="button" class="clr" data-clear="${it.id}"${(has&&isAdmin)?'':' hidden'}>Clear</button>
+        </div>
+        <input class="qty" dir="ltr" type="text" inputmode="decimal" autocomplete="off" data-id="${it.id}" value="${has?v:''}" placeholder="0" aria-label="Quantity on hand: ${esc(it.name)}">
+      </div>`;
+    }
+    html+='</section>';
+  }
+  $('list').innerHTML=html;
+  updateProgress();
+}
+
+function updateProgress(){
+  const n=Object.keys(counts).length;
+  $('count').textContent=`Counted ${n} of ${ITEMS.length}`;
+  $('bar').parentElement.setAttribute('aria-hidden','true');
+  $('bar').style.width=(ITEMS.length?Math.round(n/ITEMS.length*100):0)+'%';
+}
+
+function updateSave(){
+  const bad=document.querySelectorAll('input.qty.bad').length;
+  const n=Object.keys(counts).length;
+  const btn=$('save');
+  let hint='';
+  if(!db) hint='Storage is unavailable in this view, so saving is not possible.';
+  else if(!loaded) hint='Waiting for this branch and date to load.';
+  else if(bad) hint='Some values are invalid (shown in red).';
+  else if(!n) hint='Enter the quantities on hand, then save.';
+  else hint=dirty?'You have unsaved changes.':'All changes are saved.';
+  $('hint').textContent=hint;
+  btn.disabled=!(db&&loaded&&!bad&&n&&!saving);
+}
+
+async function loadCounts(){
+  const seq=++reqSeq;
+  loaded=false; updateSave();
+  setStatus('Loading this branch and date…');
+  const timer=setTimeout(()=>{
+    if(seq===reqSeq) setStatus('The saved count did not load within 10 seconds. Re-select the branch or date to try again.','warn');
+  },10000);
+  try{
+    const snap=await db.doc(docPath()).get();
+    if(seq!==reqSeq) return;
+    clearTimeout(timer);
+    const data=snap&&snap.exists?snap.data():null;
+    const saved=(data&&data.items)?data.items:{};
+    savedItems={...saved};
+    counts={...saved,...counts};
+    if(data&&data.counter&&!$('counter').value) $('counter').value=data.counter;
+    loaded=true; dirty=false;
+    setStatus(data
+      ? `Saved count for ${branchName(branch)} on ${date}: ${Object.keys(saved).length} items. You can edit it.`
+      : `No saved count for ${branchName(branch)} on ${date}. Start counting.`,
+      data?'ok':'');
+  }catch(e){
+    clearTimeout(timer);
+    if(seq!==reqSeq) return;
+    setStatus('Could not load the count: '+(e&&e.message?e.message:'unknown error')+'. Nothing can be saved until it loads.','warn');
+  }
+  renderList(); updateSave();
+}
+
+async function save(){
+  if(!db||!loaded||saving) return;
+  if(document.querySelectorAll('input.qty.bad').length){ setStatus('Fix the fields marked in red before saving.','warn'); return; }
+  const items=isAdmin?{}:{...savedItems};
+  for(const [k,v] of Object.entries(counts)) items[k]=v;
+  const payload={
+    branch, branchName:branchName(branch), date,
+    counter:$('counter').value.trim(),
+    items, counted:Object.keys(items).length, total:ITEMS.length,
+    updatedAt:new Date().toISOString()
+  };
+  saving=true; updateSave(); setStatus('Saving…');
+  try{
+    await db.doc(docPath()).set(payload);
+    savedItems={...items};
+    dirty=false;
+    setStatus(`Saved the count for ${branchName(branch)} on ${date}.`,'ok');
+  }catch(e){
+    setStatus('Could not save: '+(e&&e.message?e.message:'unknown error')+'. Try again.','warn');
+  }
+  saving=false; updateSave();
+}
+
+function bind(){
+  $('branch').addEventListener('change',e=>{
+    branch=e.target.value;
+    if(dirty) setStatus('Unsaved changes for the previous branch were discarded.','warn');
+    counts={}; loadCounts();
+  });
+  $('date').addEventListener('change',e=>{
+    date=e.target.value||today();
+    if(dirty) setStatus('Unsaved changes for the previous date were discarded.','warn');
+    counts={}; loadCounts();
+  });
+  $('search').addEventListener('input',renderList);
+  $('chips').addEventListener('click',e=>{
+    const b=e.target.closest('.chip'); if(!b) return;
+    filterCat=b.dataset.cat; renderChips(); renderList();
+  });
+  $('list').addEventListener('input',e=>{
+    const inp=e.target.closest('input.qty'); if(!inp) return;
+    const id=inp.dataset.id;
+    const raw=inp.value.trim().replace(',','.');
+    if(raw===''){
+      if(!isAdmin&&savedItems[id]!==undefined){
+        inp.value=String(savedItems[id]);
+        counts[id]=savedItems[id];
+        setStatus('Only admins can clear saved quantities. The saved quantity was restored.','warn');
+      } else { delete counts[id]; }
+      inp.classList.remove('bad');
+    }
+    else {
+      const n=Number(raw);
+      if(isFinite(n)&&n>=0){ counts[id]=n; inp.classList.remove('bad'); }
+      else { delete counts[id]; inp.classList.add('bad'); }
+    }
+    inp.closest('.row').classList.toggle('done', counts[id]!==undefined);
+    const clr=inp.closest('.row').querySelector('.clr');
+    if(clr) clr.hidden=!isAdmin||counts[id]===undefined;
+    dirty=true;
+    updateProgress(); updateSave();
+  });
+  $('list').addEventListener('click',e=>{
+    const b=e.target.closest('button[data-clear]'); if(!b) return;
+    const inp=b.closest('.row').querySelector('input.qty');
+    inp.value='';
+    inp.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  $('list').addEventListener('keydown',e=>{
+    if(e.key!=='Enter') return;
+    const inputs=[...document.querySelectorAll('input.qty')];
+    const next=inputs[inputs.indexOf(e.target)+1];
+    if(next){ e.preventDefault(); next.focus(); }
+  });
+  $('save').addEventListener('click',save);
+  $('tabEnter').addEventListener('click',()=>setView('entry'));
+  $('tabAdmin').addEventListener('click',()=>setView('admin'));
+  $('adminDate').addEventListener('change',e=>{ adminDate=e.target.value||today(); loadAdmin(); });
+  $('adminRefresh').addEventListener('click',loadAdmin);
+  $('gateGo').addEventListener('click',signIn);
+  $('gatePw').addEventListener('keydown',e=>{ if(e.key==='Enter') signIn(); });
+  $('pwSave').addEventListener('click',savePassword);
+  $('adminSummary').addEventListener('click',e=>{
+    const btn=e.target.closest('button[data-act]'); if(!btn) return;
+    const id=btn.dataset.branch;
+    if(btn.dataset.act==='edit') openForEdit(id);
+    else if(btn.dataset.act==='del') deleteBranchCount(id,btn);
+  });
+}
+
+/* ---------- Sign in ---------- */
+const DEFAULT_HASHES={"b1": "7c68af7967ec2bad7e7add342ae48fd05d0a9390f3a5e0eb02425485d1e36cab", "b2": "d12d37db2504652e282026b1d565a99f012141f9fe0c5827f192e2a9d6959d1b", "b3": "24d0f752396b6bf7e3861295bb1daac79c7a9b6128b10a1cfcf90559ed7470bb", "b4": "15f6a0325b4c5763086be5b63a2b8a328f79faaee6dcbdfc061dbb1b7be26f4e", "b5": "9abeb9fcc4ecdfa9600804df1e955ec0fc9973f7ce9ebdde83a5162e78594256", "b6": "f883cbc311a991ec2db1d57a7384329cef4a7cf8f241d3b279da6d67ab3176b3", "b7": "c2827d589318ee31a2b6e18f878c625586501e36ce4531c1102c21ca12b99ddf", "b8": "4320e7265b8bc516e17bef4da99aa10af72c973a3f23282d280948d1300948d6", "b9": "9151269e98f513214bcc6a1341f4b0b3fc2b609f357b96491e0fa125174c6dbd", "admin": "c616dff2118b1ee65931bf8e4ce585315e90016a42c599b3bd3a833d06d82b10"};
+let accessOverride={};
+let session=null;
+
+async function hashOf(s){
+  const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('fbq-inv:'+s));
+  return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+
+async function loadAccess(){
+  try{
+    if(db){
+      const s=await db.doc('settings/access').get();
+      accessOverride=(s&&s.exists&&s.data())||{};
+    }
+  }catch(e){ accessOverride={}; }
+}
+
+function showGateMsg(m){ const el=$('gateMsg'); el.textContent=m; el.hidden=false; }
+
+function showGate(){
+  const opts=[{id:'admin',name:'Admin'}].concat(BRANCHES).map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+  $('gateBranch').innerHTML=opts;
+  $('pwTarget').innerHTML=opts;
+  $('gate').hidden=false; $('app').hidden=true;
+  $('gatePw').focus();
+}
+
+async function signIn(){
+  const key=$('gateBranch').value;
+  const pw=$('gatePw').value;
+  $('gateMsg').hidden=true;
+  if(!pw){ showGateMsg('Enter the password.'); return; }
+  $('gateGo').disabled=true;
+  await loadAccess();
+  const expected={...DEFAULT_HASHES,...accessOverride}[key];
+  const ok=!!expected && (await hashOf(pw))===expected;
+  $('gateGo').disabled=false;
+  $('gatePw').value='';
+  if(!ok){ showGateMsg('Wrong password. Try again.'); return; }
+  session = key==='admin' ? {role:'admin'} : {role:'branch', branch:key};
+  startApp();
+}
+
+function startApp(){
+  $('gate').hidden=true; $('app').hidden=false;
+  isAdmin = session.role==='admin';
+  if(isAdmin){ $('branch').disabled=false; }
+  else { branch=session.branch; $('branch').value=branch; $('branch').disabled=true; }
+  $('modes').hidden=!isAdmin;
+  $('adminDate').value=adminDate;
+  $('app').dataset.view='entry';
+  counts={};
+  renderChips(); renderList();
+  loadCounts();
+}
+
+async function savePassword(){
+  const key=$('pwTarget').value, pw=$('pwNew').value;
+  if(pw.length<6){ $('pwMsg').textContent='Use at least 6 characters.'; return; }
+  if(!db){ $('pwMsg').textContent='Storage is unavailable, so the password cannot be changed.'; return; }
+  try{
+    const s=await db.doc('settings/access').get();
+    const cur=(s&&s.exists&&s.data())||{};
+    const next={...cur, [key]: await hashOf(pw)};
+    await db.doc('settings/access').set(next);
+    accessOverride=next;
+    $('pwNew').value='';
+    $('pwMsg').textContent='Password updated for '+$('pwTarget').selectedOptions[0].textContent+'.';
+  }catch(e){
+    $('pwMsg').textContent='Could not update the password: '+(e&&e.message?e.message:'unknown error')+'.';
+  }
+}
+
+/* ---------- Admin ---------- */
+function openForEdit(id){
+  branch=id; date=adminDate; counts={}; dirty=false;
+  $('branch').value=id; $('date').value=date;
+  setView('entry'); loadCounts();
+}
+
+async function deleteBranchCount(id,btn){
+  if(armedDel!==id){ armedDel=id; btn.textContent='Confirm clear'; btn.classList.add('armed'); return; }
+  armedDel=null; btn.disabled=true;
+  try{
+    await db.doc('counts/'+id+'_'+adminDate).delete();
+    setStatus(`Cleared quantities for ${branchName(id)} on ${adminDate}. The items remain in the list.`,'ok');
+    if(branch===id&&date===adminDate){ counts={}; dirty=false; loadCounts(); }
+  }catch(e){
+    setStatus('Could not clear: '+(e&&e.message?e.message:'unknown error')+'.','warn');
+  }
+  loadAdmin();
+}
+
+
+let adminDate=today(), adminSeq=0, isAdmin=false, armedDel=null;
+
+function setView(v){
+  if(v==='admin'&&!isAdmin) return;
+  $('app').dataset.view=v;
+  $('tabEnter').setAttribute('aria-pressed',String(v!=='admin'));
+  $('tabAdmin').setAttribute('aria-pressed',String(v==='admin'));
+  if(v==='admin') loadAdmin();
+}
+
+async function checkAdmin(){
+  try{
+    const user=window.claude&&window.claude.use ? await window.claude.use('user') : null;
+    isAdmin=user ? await user.canEdit() : false;
+  }catch(e){ isAdmin=false; }
+  if(isAdmin){
+    $('modes').hidden=false;
+    $('adminDate').value=adminDate;
+    renderList();
+  }
+}
+
+async function loadAdmin(){
+  if(!db||!isAdmin) return;
+  const seq=++adminSeq;
+  armedDel=null;
+  $('adminSummary').innerHTML='<p class="empty">Loading count…</p>';
+  $('adminTable').innerHTML='';
+  try{
+    const snap=await db.collection('counts').where('date','==',adminDate).get();
+    if(seq!==adminSeq) return;
+    const byBranch={};
+    for(const d of snap.docs){
+      const v=d.data();
+      if(v&&v.branch) byBranch[v.branch]=v;
+    }
+    renderAdmin(byBranch);
+  }catch(e){
+    if(seq===adminSeq) $('adminSummary').innerHTML=`<p class="empty">Could not load: ${esc(e&&e.message?e.message:'unknown error')}</p>`;
+  }
+}
+
+function renderAdmin(byBranch){
+  const done=BRANCHES.filter(b=>byBranch[b.id]).length;
+  const timeFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit'});
+  let html=`<p class="sect" style="margin-top:0">${done} of ${BRANCHES.length} branches counted on ${esc(adminDate)}</p><div class="br-grid">`;
+  for(const b of BRANCHES){
+    const v=byBranch[b.id];
+    if(v){
+      const when=v.updatedAt?timeFmt.format(new Date(v.updatedAt)):'';
+      html+=`<div class="brc"><b>${esc(b.name)}</b>
+        <small>${esc(v.counter||'no name')}${when?' · '+when:''}</small>
+        <span class="pill">${esc(v.counted)} of ${esc(v.total)} items</span>
+        <div class="acts"><button type="button" class="ghost" data-act="edit" data-branch="${b.id}">Edit</button><button type="button" class="ghost danger" data-act="del" data-branch="${b.id}">Clear branch quantities</button></div></div>`;
+    } else {
+      html+=`<div class="brc"><b>${esc(b.name)}</b><small>No count submitted</small><span class="pill none">Not counted</span></div>`;
+    }
+  }
+  html+='</div>';
+  $('adminSummary').innerHTML=html;
+
+  let t='<thead><tr><th>Item</th>';
+  for(const b of BRANCHES) t+=`<th>${esc(b.name)}</th>`;
+  t+='<th>Total</th></tr></thead><tbody>';
+  for(const it of ITEMS){
+    let sum=0, any=false;
+    let cells='';
+    for(const b of BRANCHES){
+      const v=byBranch[b.id]&&byBranch[b.id].items?byBranch[b.id].items[it.id]:undefined;
+      if(v!==undefined&&v!==null){ sum+=Number(v); any=true; cells+=`<td dir="ltr">${fmt(Number(v))}</td>`; }
+      else cells+='<td class="dim">—</td>';
+    }
+    t+=`<tr><td dir="ltr">${esc(it.name)}</td>${cells}<td dir="ltr">${any?fmt(sum):'—'}</td></tr>`;
+  }
+  t+='</tbody>';
+  $('adminTable').innerHTML=t;
+}
+
+async function init(){
+  $('branch').innerHTML=BRANCHES.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+  $('branch').value=branch;
+  $('date').value=date;
+  renderChips(); bind(); renderList();
+  setStatus('Connecting to storage…');
+  try{
+    db=window.claude&&window.claude.use ? await window.claude.use('db') : null;
+  }catch(e){ db=null; }
+  if(!db){
+    setStatus('Storage is unavailable in this view. You can count, but the count cannot be saved.','warn');
+    updateSave();
+  }
+  showGate();
+}
+init();
+</script>
