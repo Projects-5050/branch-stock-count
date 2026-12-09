@@ -132,7 +132,7 @@ td.dim{color:var(--muted)}
 .pw-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
 .pw-form label{flex:1 1 160px}
 .pw-form .status{flex-basis:100%}
-#monthLabel[hidden]{display:none}
+#monthLabel[hidden],#yearLabel[hidden]{display:none}
 .br-grid.month .acts{display:none}
 @media print{
   body *{visibility:hidden}
@@ -215,13 +215,16 @@ td.dim{color:var(--muted)}
   <section id="admin" aria-label="Admin dashboard">
     <div class="admin-tools">
       <label>Period
-        <select id="adminRange"><option value="day">Day</option><option value="month">Month</option></select>
+        <select id="adminRange"><option value="day">Day</option><option value="month">Month</option><option value="year">Year</option></select>
       </label>
       <label>Date
         <input id="adminDate" type="date">
       </label>
       <label id="monthLabel" hidden>Month
         <input id="adminMonth" type="month">
+      </label>
+      <label id="yearLabel" hidden>Year
+        <input id="adminYear" type="number" min="2000" max="2100" inputmode="numeric">
       </label>
       <button type="button" id="adminRefresh" class="ghost">Refresh</button>
       <button type="button" id="printReport" class="ghost">Save as PDF</button>
@@ -510,9 +513,16 @@ function bind(){
   });
   $('tabEnter').addEventListener('click',()=>setView('entry'));
   $('tabAdmin').addEventListener('click',()=>setView('admin'));
-  $('printReport').addEventListener('click',()=>window.print());
+  $('printReport').addEventListener('click',()=>{
+    const p=periodBounds();
+    const prev=document.title;
+    document.title='Stock count '+p.label.replace(/^(month|year) /,'');
+    window.addEventListener('afterprint',()=>{ document.title=prev; },{once:true});
+    window.print();
+  });
   $('adminDate').addEventListener('change',e=>{ adminDate=e.target.value||today(); loadAdmin(); });
-  $('adminRange').addEventListener('change',e=>{ adminRange=e.target.value; const isM=adminRange==='month'; $('monthLabel').hidden=!isM; $('adminDate').closest('label').hidden=isM; if(isM) $('adminMonth').value=adminMonth; loadAdmin(); });
+  $('adminRange').addEventListener('change',e=>{ adminRange=e.target.value; $('monthLabel').hidden=adminRange!=='month'; $('yearLabel').hidden=adminRange!=='year'; $('adminDate').closest('label').hidden=adminRange!=='day'; if(adminRange==='month') $('adminMonth').value=adminMonth; if(adminRange==='year') $('adminYear').value=adminYear; loadAdmin(); });
+  $('adminYear').addEventListener('change',e=>{ adminYear=Number(e.target.value)||Number(today().slice(0,4)); loadAdmin(); });
   $('adminMonth').addEventListener('change',e=>{ adminMonth=e.target.value||today().slice(0,7); loadAdmin(); });
   $('adminRefresh').addEventListener('click',loadAdmin);
   $('gateGo').addEventListener('click',signIn);
@@ -623,13 +633,17 @@ async function deleteBranchCount(id,btn){
 
 
 let adminDate=today(), adminSeq=0, isAdmin=false, armedDel=null;
-let adminRange='day', adminMonth=today().slice(0,7);
+let adminRange='day', adminMonth=today().slice(0,7), adminYear=Number(today().slice(0,4));
 function periodBounds(){
   if(adminRange==='month'){
     const [y,m]=adminMonth.split('-').map(Number);
     const last=new Date(Date.UTC(y,m,0)).getUTCDate();
     const mm=String(m).padStart(2,'0');
     return {start:y+'-'+mm+'-01', end:y+'-'+mm+'-'+String(last).padStart(2,'0'), label:'month '+y+'-'+mm, month:true};
+  }
+  if(adminRange==='year'){
+    const y=adminYear;
+    return {start:y+'-01-01', end:y+'-12-31', label:'year '+y, month:true};
   }
   return {start:adminDate, end:adminDate, label:adminDate, month:false};
 }
