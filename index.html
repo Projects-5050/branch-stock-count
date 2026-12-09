@@ -132,6 +132,12 @@ td.dim{color:var(--muted)}
 .pw-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
 .pw-form label{flex:1 1 160px}
 .pw-form .status{flex-basis:100%}
+@media print{
+  body *{visibility:hidden}
+  #adminSummary,#adminSummary *{visibility:visible}
+  #adminSummary{position:absolute;inset:0 auto auto 0;width:100%}
+  body{background:#fff}
+}
 @media (max-width:639px){
   .chip{min-height:40px}
   .row{padding:12px}
@@ -210,6 +216,7 @@ td.dim{color:var(--muted)}
         <input id="adminDate" type="date">
       </label>
       <button type="button" id="adminRefresh" class="ghost">Refresh</button>
+      <button type="button" id="printReport" class="ghost">Save as PDF</button>
     </div>
     <div id="adminSummary"></div>
     <h2 class="sect">Passwords</h2>
@@ -484,6 +491,7 @@ function bind(){
   });
   $('tabEnter').addEventListener('click',()=>setView('entry'));
   $('tabAdmin').addEventListener('click',()=>setView('admin'));
+  $('printReport').addEventListener('click',()=>window.print());
   $('adminDate').addEventListener('change',e=>{ adminDate=e.target.value||today(); loadAdmin(); });
   $('adminRefresh').addEventListener('click',loadAdmin);
   $('gateGo').addEventListener('click',signIn);
