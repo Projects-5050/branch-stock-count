@@ -88,6 +88,7 @@ input.price{width:100%;min-height:24px;height:24px;padding:0 8px;border:1px soli
 .savebar span{font-size:13px;color:var(--muted);min-width:0}
 .primary{min-height:46px;padding:10px 22px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:700;cursor:pointer;flex:0 0 auto}
 .primary:disabled{opacity:.45;cursor:not-allowed}
+.primary.saved{background:#2e7d32;color:#fff}
 @media (min-width:640px){
   .setup{grid-template-columns:1.4fr 1fr 1fr}
   .setup label:first-child{grid-column:auto}
@@ -346,6 +347,9 @@ function updateSave(){
   else hint=dirty?'You have unsaved changes.':'All changes are saved.';
   $('hint').textContent=hint;
   btn.disabled=!(db&&loaded&&!bad&&n&&!saving);
+  const isSaved=!!(db&&loaded&&!bad&&n&&!saving&&!dirty);
+  btn.classList.toggle('saved',isSaved);
+  btn.textContent=isSaved?'Saved ✓':'Save count';
 }
 
 async function loadCounts(){
