@@ -133,6 +133,9 @@ td.dim{color:var(--muted)}
 .pw-form label{flex:1 1 160px}
 .pw-form .status{flex-basis:100%}
 #monthLabel[hidden],#yearLabel[hidden]{display:none}
+.brc.new{background:#fff3cd;border-color:#e0b93d;color:#3d2e00}
+.brc.new small{color:#5c4400}
+.pill.newpill{background:#e0b93d;color:#2b1f00}
 .alert{margin:0 0 12px;padding:10px 14px;border-radius:10px;background:#fff3cd;color:#5c4400;border:1px solid #f0d778;font-size:14px}
 .br-grid.month .acts{display:none}
 @media print{
@@ -739,13 +742,16 @@ async function loadSeen(){
 const seenKey=v=>v.branch+'_'+v.date;
 function unseenList(){
   if(!lastAdmin) return [];
-  const list=adminBranchFilter==='all'?BRANCHES:BRANCHES.filter(b=>b.id===adminBranchFilter);
-  return list.filter(b=>{ const v=lastAdmin.byBranch[b.id]; return !!v && seenMap[seenKey(v)]!==String(v.updatedAt); });
+  const only=adminBranchFilter==='all'?null:adminBranchFilter;
+  return lastAdmin.allDocs
+    .filter(v=>(!only||v.branch===only)&&seenMap[seenKey(v)]!==String(v.updatedAt))
+    .sort((a,b)=>String(b.date).localeCompare(String(a.date)))
+    .map(v=>({key:seenKey(v), label:branchName(v.branch)+' · '+v.date}));
 }
-async function markSeen(id){
-  const v=lastAdmin&&lastAdmin.byBranch[id];
+async function markSeen(key){
+  const v=lastAdmin&&lastAdmin.allDocs.find(d=>seenKey(d)===key);
   if(!v) return;
-  seenMap[seenKey(v)]=String(v.updatedAt);
+  seenMap[key]=String(v.updatedAt);
   try{ await db.doc('settings/seen').set(seenMap); }
   catch(e){ setStatus('Could not record the view: '+(e&&e.message?e.message:'unknown error')+'.','warn'); }
   renderAdmin(lastAdmin.byBranch, lastAdmin.daysCounted, lastAdmin.p, unseenList());
@@ -770,7 +776,10 @@ async function loadAdmin(){
       if(!cur||String(v.date)>String(cur.date)) byBranch[v.branch]=v;
     }
     seenMap=await loadSeen();
-    lastAdmin={byBranch,daysCounted,p};
+    const allSnap=await db.collection('counts').where('date','>=','2000-01-01').get();
+    if(seq!==adminSeq) return;
+    const allDocs=allSnap.docs.map(d=>d.data()).filter(v=>v&&v.branch);
+    lastAdmin={byBranch,daysCounted,p,allDocs};
     renderAdmin(byBranch, daysCounted, p, unseenList());
   }catch(e){
     if(seq===adminSeq) $('adminSummary').innerHTML=`<p class="empty">Could not load: ${esc(e&&e.message?e.message:'unknown error')}</p>`;
@@ -784,13 +793,14 @@ function renderAdmin(byBranch, daysCounted, p, unseen){
   const done=BR.filter(b=>byBranch[b.id]).length;
   const timeFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit'});
   const headText=p.month?`${done} of ${BR.length} branches counted in ${esc(p.label)} (latest count per branch)`:`${done} of ${BR.length} branches counted on ${esc(adminDate)}`;
-  const alertHtml=unseen.length?`<div class="alert" role="alert"><b>New counts not viewed yet:</b> ${unseen.map(b=>`<button type="button" class="ghost" data-seen="${esc(b.id)}">${esc(b.name)}</button>`).join(' ')}</div>`:'';
+  const alertHtml=unseen.length?`<div class="alert" role="alert"><b>New counts not viewed yet:</b> ${unseen.map(u=>`<button type="button" class="ghost" data-seen="${esc(u.key)}">${esc(u.label)}</button>`).join(' ')}</div>`:'';
   let html=alertHtml+`<p class="sect" style="margin-top:0">${headText}</p><div class="br-grid${p.month?' month':''}">`;
   for(const b of BR){
     const v=byBranch[b.id];
     if(v){
       const when=v.updatedAt?timeFmt.format(new Date(v.updatedAt)):'';
-      html+=`<div class="brc"><b>${esc(b.name)}</b>
+      const isNew=seenMap[seenKey(v)]!==String(v.updatedAt);
+      html+=`<div class="brc${isNew?' new':''}"><b>${esc(b.name)}</b>${isNew?' <span class="pill newpill">New</span>':''}
         <small>${esc(v.counter||'no name')}${when?' · '+when:''}</small>
         <span class="pill">${esc(v.counted)} of ${esc(v.total)} items${p.month?' · '+(daysCounted[b.id]||1)+' day(s)':''}</span>
         <div class="acts"><button type="button" class="ghost" data-act="edit" data-branch="${b.id}">Edit</button><button type="button" class="ghost danger" data-act="del" data-branch="${b.id}">Clear branch quantities</button></div></div>`;
