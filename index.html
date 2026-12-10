@@ -556,6 +556,7 @@ function bind(){
   $('gatePw').addEventListener('keydown',e=>{ if(e.key==='Enter') signIn(); });
   $('pwSave').addEventListener('click',savePassword);
   $('adminSummary').addEventListener('click',e=>{
+    const sb=e.target.closest('button[data-seen]'); if(sb){ markSeen(sb.dataset.seen); return; }
     const btn=e.target.closest('button[data-act]'); if(!btn) return;
     const id=btn.dataset.branch;
     if(btn.dataset.act==='edit') openForEdit(id);
@@ -730,6 +731,26 @@ async function checkAdmin(){
   }
 }
 
+let seenMap={}, lastAdmin=null;
+async function loadSeen(){
+  try{ const s=await db.doc('settings/seen').get(); return (s&&s.exists&&s.data())||{}; }
+  catch(e){ return {}; }
+}
+const seenKey=v=>v.branch+'_'+v.date;
+function unseenList(){
+  if(!lastAdmin) return [];
+  const list=adminBranchFilter==='all'?BRANCHES:BRANCHES.filter(b=>b.id===adminBranchFilter);
+  return list.filter(b=>{ const v=lastAdmin.byBranch[b.id]; return !!v && seenMap[seenKey(v)]!==String(v.updatedAt); });
+}
+async function markSeen(id){
+  const v=lastAdmin&&lastAdmin.byBranch[id];
+  if(!v) return;
+  seenMap[seenKey(v)]=String(v.updatedAt);
+  try{ await db.doc('settings/seen').set(seenMap); }
+  catch(e){ setStatus('Could not record the view: '+(e&&e.message?e.message:'unknown error')+'.','warn'); }
+  renderAdmin(lastAdmin.byBranch, lastAdmin.daysCounted, lastAdmin.p, unseenList());
+}
+
 async function loadAdmin(){
   if(!db||!isAdmin) return;
   const seq=++adminSeq;
@@ -748,20 +769,22 @@ async function loadAdmin(){
       const cur=byBranch[v.branch];
       if(!cur||String(v.date)>String(cur.date)) byBranch[v.branch]=v;
     }
-    renderAdmin(byBranch, daysCounted, p);
+    seenMap=await loadSeen();
+    lastAdmin={byBranch,daysCounted,p};
+    renderAdmin(byBranch, daysCounted, p, unseenList());
   }catch(e){
     if(seq===adminSeq) $('adminSummary').innerHTML=`<p class="empty">Could not load: ${esc(e&&e.message?e.message:'unknown error')}</p>`;
   }
 }
 
-function renderAdmin(byBranch, daysCounted, p){
+function renderAdmin(byBranch, daysCounted, p, unseen){
+  unseen=unseen||[];
   const BR=adminBranchFilter==='all'?BRANCHES:BRANCHES.filter(b=>b.id===adminBranchFilter);
   daysCounted=daysCounted||{}; p=p||periodBounds();
   const done=BR.filter(b=>byBranch[b.id]).length;
   const timeFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit'});
   const headText=p.month?`${done} of ${BR.length} branches counted in ${esc(p.label)} (latest count per branch)`:`${done} of ${BR.length} branches counted on ${esc(adminDate)}`;
-  const missingNow=BR.filter(b=>!byBranch[b.id]);
-  const alertHtml=(!p.month&&missingNow.length)?`<div class="alert" role="alert"><b>Not counted yet on ${esc(adminDate)}:</b> ${missingNow.map(b=>esc(b.name)).join(', ')}</div>`:'';
+  const alertHtml=unseen.length?`<div class="alert" role="alert"><b>New counts not viewed yet:</b> ${unseen.map(b=>`<button type="button" class="ghost" data-seen="${esc(b.id)}">${esc(b.name)}</button>`).join(' ')}</div>`:'';
   let html=alertHtml+`<p class="sect" style="margin-top:0">${headText}</p><div class="br-grid${p.month?' month':''}">`;
   for(const b of BR){
     const v=byBranch[b.id];
