@@ -248,6 +248,18 @@ td.dim{color:var(--muted)}
       <button type="button" id="pwSave" class="ghost">Save password</button>
       <p id="pwMsg" class="status"></p>
     </div>
+    <h2 class="sect">Admins</h2>
+    <div class="pw-form">
+      <label>Name
+        <input id="admName" type="text" autocomplete="off">
+      </label>
+      <label>Password
+        <input id="admPw" type="text" autocomplete="off">
+      </label>
+      <button type="button" id="admAdd" class="ghost">Add admin</button>
+      <p id="admMsg" class="status"></p>
+    </div>
+    <div id="admList"></div>
     <h2 class="sect">Add item</h2>
     <div class="pw-form">
       <label>Item name
@@ -540,6 +552,8 @@ function bind(){
   $('tabEnter').addEventListener('click',()=>setView('entry'));
   $('tabAdmin').addEventListener('click',()=>setView('admin'));
   $('addItemBtn').addEventListener('click',addItem);
+  $('admAdd').addEventListener('click',addAdmin);
+  $('admList').addEventListener('click',e=>{ const b=e.target.closest('button[data-admremove]'); if(b) removeAdmin(Number(b.dataset.admremove)); });
   $('newCat').innerHTML=Object.entries(CATS).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('');
   $('printReport').addEventListener('click',()=>{
     const p=periodBounds();
@@ -604,7 +618,10 @@ async function signIn(){
   $('gateGo').disabled=true;
   await loadAccess();
   const expected={...DEFAULT_HASHES,...accessOverride}[key];
-  const ok=!!expected && (await hashOf(pw))===expected;
+  const entered=await hashOf(pw);
+  const ok=key==='admin'
+    ? (entered===expected || (accessOverride.admins||[]).some(a=>a.hash===entered))
+    : (!!expected && entered===expected);
   $('gateGo').disabled=false;
   $('gatePw').value='';
   if(!ok){ showGateMsg('Wrong password. Try again.'); return; }
@@ -660,6 +677,47 @@ async function addItem(){
     setStatus('Could not add the item: '+(e&&e.message?e.message:'unknown error')+'.','warn');
   }
   btn.disabled=false;
+}
+
+function renderAdminList(){
+  const list=accessOverride.admins||[];
+  $('admList').innerHTML=list.length
+    ? list.map((a,i)=>`<div class="brc"><b>${esc(a.name)}</b><div class="acts"><button type="button" class="ghost danger" data-admremove="${i}">Remove</button></div></div>`).join('')
+    : '<p class="empty">No extra admins yet. The main admin password still works.</p>';
+}
+async function saveAdmins(next){
+  const s=await db.doc('settings/access').get();
+  const cur=(s&&s.exists&&s.data())||{};
+  const merged={...cur, admins:next};
+  await db.doc('settings/access').set(merged);
+  accessOverride=merged;
+  renderAdminList();
+}
+async function addAdmin(){
+  const name=$('admName').value.trim(), pw=$('admPw').value;
+  if(!name){ $('admMsg').textContent='Enter the admin name.'; return; }
+  if(pw.length<6){ $('admMsg').textContent='Use at least 6 characters.'; return; }
+  if(!db){ $('admMsg').textContent='Storage is unavailable, so the admin cannot be added.'; return; }
+  try{
+    const s=await db.doc('settings/access').get();
+    const cur=(s&&s.exists&&s.data())||{};
+    await saveAdmins([...(cur.admins||[]), {name, hash: await hashOf(pw)}]);
+    $('admName').value=''; $('admPw').value='';
+    $('admMsg').textContent='Added admin '+name+'.';
+  }catch(e){
+    $('admMsg').textContent='Could not add the admin: '+(e&&e.message?e.message:'unknown error')+'.';
+  }
+}
+async function removeAdmin(i){
+  if(!db) return;
+  const list=(accessOverride.admins||[]).slice();
+  const [gone]=list.splice(i,1);
+  try{
+    await saveAdmins(list);
+    $('admMsg').textContent='Removed admin '+(gone?gone.name:'')+'.';
+  }catch(e){
+    $('admMsg').textContent='Could not remove the admin: '+(e&&e.message?e.message:'unknown error')+'.';
+  }
 }
 
 async function savePassword(){
@@ -776,6 +834,7 @@ async function loadAdmin(){
       if(!cur||String(v.date)>String(cur.date)) byBranch[v.branch]=v;
     }
     seenMap=await loadSeen();
+    renderAdminList();
     const allSnap=await db.collection('counts').where('date','>=','2000-01-01').get();
     if(seq!==adminSeq) return;
     const allDocs=allSnap.docs.map(d=>d.data()).filter(v=>v&&v.branch);
