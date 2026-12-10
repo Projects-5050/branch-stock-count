@@ -133,6 +133,7 @@ td.dim{color:var(--muted)}
 .pw-form label{flex:1 1 160px}
 .pw-form .status{flex-basis:100%}
 #monthLabel[hidden],#yearLabel[hidden]{display:none}
+.alert{margin:0 0 12px;padding:10px 14px;border-radius:10px;background:#fff3cd;color:#5c4400;border:1px solid #f0d778;font-size:14px}
 .br-grid.month .acts{display:none}
 @media print{
   body *{visibility:hidden}
@@ -759,7 +760,9 @@ function renderAdmin(byBranch, daysCounted, p){
   const done=BR.filter(b=>byBranch[b.id]).length;
   const timeFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit'});
   const headText=p.month?`${done} of ${BR.length} branches counted in ${esc(p.label)} (latest count per branch)`:`${done} of ${BR.length} branches counted on ${esc(adminDate)}`;
-  let html=`<p class="sect" style="margin-top:0">${headText}</p><div class="br-grid${p.month?' month':''}">`;
+  const missingNow=BR.filter(b=>!byBranch[b.id]);
+  const alertHtml=(!p.month&&missingNow.length)?`<div class="alert" role="alert"><b>Not counted yet on ${esc(adminDate)}:</b> ${missingNow.map(b=>esc(b.name)).join(', ')}</div>`:'';
+  let html=alertHtml+`<p class="sect" style="margin-top:0">${headText}</p><div class="br-grid${p.month?' month':''}">`;
   for(const b of BR){
     const v=byBranch[b.id];
     if(v){
