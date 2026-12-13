@@ -308,6 +308,11 @@ td.dim{color:var(--muted)}
   </section>
   <section id="stock" aria-label="Stock totals">
     <h2 class="sect">Quantities on hand per item</h2>
+    <div class="admin-tools">
+      <label>Search items
+        <input id="stockSearch" type="search" autocomplete="off">
+      </label>
+    </div>
     <div class="tablewrap"><table id="adminTable"></table></div>
   </section>
 </div>
@@ -606,6 +611,7 @@ function bind(){
   $('adminYear').addEventListener('change',e=>{ adminYear=Number(e.target.value)||Number(today().slice(0,4)); loadAdmin(); });
   $('adminMonth').addEventListener('change',e=>{ adminMonth=e.target.value||today().slice(0,7); loadAdmin(); });
   $('adminRefresh').addEventListener('click',loadAdmin);
+  $('stockSearch').addEventListener('input',()=>{ if(lastAdmin) renderAdmin(lastAdmin.byBranch, lastAdmin.daysCounted, lastAdmin.p, unseenList()); });
   $('gateGo').addEventListener('click',signIn);
   $('gatePw').addEventListener('keydown',e=>{ if(e.key==='Enter') signIn(); });
   $('pwSave').addEventListener('click',savePassword);
@@ -981,7 +987,9 @@ function renderAdmin(byBranch, daysCounted, p, unseen){
   t+='<th>Total</th><th>Amount (BHD)</th></tr></thead><tbody>';
   const colQty={}, colAmt={};
   let grandAmt=0;
+  const sq=($('stockSearch')?$('stockSearch').value:'').trim().toLowerCase();
   for(const it of ITEMS){
+    if(sq&&!it.name.toLowerCase().includes(sq)) continue;
     let sum=0, amt=0, any=false;
     let cells='';
     for(const b of BR){
