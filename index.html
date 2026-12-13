@@ -133,6 +133,8 @@ td.dim{color:var(--muted)}
 .pw-form label{flex:1 1 160px}
 .pw-form .status{flex-basis:100%}
 #monthLabel[hidden],#yearLabel[hidden]{display:none}
+.ainp-l{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--muted)}
+.ainp{width:110px;min-height:40px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
 .brc.new{background:#fff3cd;border-color:#e0b93d;color:#3d2e00}
 .brc.new small{color:#5c4400}
 .pill.newpill{background:#e0b93d;color:#2b1f00}
@@ -260,6 +262,13 @@ td.dim{color:var(--muted)}
       <p id="admMsg" class="status"></p>
     </div>
     <div id="admList"></div>
+    <h2 class="sect">Manage items</h2>
+    <div class="admin-tools">
+      <label>Search items
+        <input id="itemSearch" type="search" autocomplete="off">
+      </label>
+    </div>
+    <div id="itemAdmin"></div>
     <h2 class="sect">Add item</h2>
     <div class="pw-form">
       <label>Item name
@@ -553,6 +562,13 @@ function bind(){
   $('tabAdmin').addEventListener('click',()=>setView('admin'));
   $('addItemBtn').addEventListener('click',addItem);
   $('admAdd').addEventListener('click',addAdmin);
+  $('itemSearch').addEventListener('input',renderItemAdmin);
+  $('itemAdmin').addEventListener('click',e=>{
+    const s=e.target.closest('button[data-itemsave]');
+    if(s){ saveItemPrices(s.dataset.itemsave, s.closest('[data-row]')); return; }
+    const d=e.target.closest('button[data-itemdel]');
+    if(d){ deleteItem(d.dataset.itemdel); }
+  });
   $('admList').addEventListener('click',e=>{ const b=e.target.closest('button[data-admremove]'); if(b) removeAdmin(Number(b.dataset.admremove)); });
   $('newCat').innerHTML=Object.entries(CATS).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('');
   $('printReport').addEventListener('click',()=>{
@@ -642,15 +658,22 @@ function startApp(){
   loadCounts();
 }
 
+let itemsDoc={list:[], prices:{}, removed:[]};
+let armedItemDel=null;
 async function loadExtraItems(){
   try{
     if(!db) return;
     const s=await db.doc('settings/items').get();
-    const list=(s&&s.exists&&s.data()&&s.data().list)||[];
-    for(const it of list){ if(!ITEMS.some(x=>x.id===it.id)) ITEMS.push(it); }
-  }catch(e){ /* items stay at the built-in list */ }
+    const d=(s&&s.exists&&s.data())||{};
+    itemsDoc={list:d.list||[], prices:d.prices||{}, removed:d.removed||[]};
+  }catch(e){ itemsDoc={list:[], prices:{}, removed:[]}; }
+  for(let i=ITEMS.length-1;i>=0;i--){ if(itemsDoc.removed.includes(ITEMS[i].id)) ITEMS.splice(i,1); }
+  for(const it of ITEMS){ const o=itemsDoc.prices[it.id]; if(o){ if(o.pricePerCtn!==undefined) it.pricePerCtn=o.pricePerCtn; if(o.pricePerKg!==undefined) it.pricePerKg=o.pricePerKg; } }
+  for(const it of itemsDoc.list){ if(!ITEMS.some(x=>x.id===it.id)){ const o=itemsDoc.prices[it.id]; ITEMS.push(o?{...it,...o}:it); } }
 }
-
+async function saveItemsDoc(){
+  await db.doc('settings/items').set(itemsDoc);
+}
 async function addItem(){
   const name=$('newName').value.trim();
   const cat=$('newCat').value;
@@ -665,18 +688,68 @@ async function addItem(){
   const item={id:'n'+Date.now(),name,cat,pack,packQty:1,pricePerCtn:pc,pricePerKg:pk};
   const btn=$('addItemBtn'); btn.disabled=true;
   try{
-    const s=await db.doc('settings/items').get();
-    const list=(s&&s.exists&&s.data()&&s.data().list)||[];
-    list.push(item);
-    await db.doc('settings/items').set({list});
+    itemsDoc.list.push(item);
+    await saveItemsDoc();
     ITEMS.push(item);
     $('newName').value=''; $('newPack').value=''; $('newPackPrice').value=''; $('newKgPrice').value='';
-    renderList(); updateProgress(); updateSave();
+    renderList(); updateProgress(); updateSave(); renderItemAdmin();
     setStatus(`Added ${name} to ${CATS[cat]||cat}.`,'ok');
   }catch(e){
+    itemsDoc.list=itemsDoc.list.filter(x=>x.id!==item.id);
     setStatus('Could not add the item: '+(e&&e.message?e.message:'unknown error')+'.','warn');
   }
   btn.disabled=false;
+}
+function renderItemAdmin(){
+  const box=$('itemAdmin'); if(!box) return;
+  const q=$('itemSearch').value.trim().toLowerCase();
+  const rows=ITEMS.filter(it=>!q||it.name.toLowerCase().includes(q)||String(it.pack).toLowerCase().includes(q)).slice(0,200);
+  box.innerHTML=rows.length? rows.map(it=>`<div class="brc" data-row="${esc(it.id)}">
+      <b dir="ltr">${esc(it.name)}</b><small dir="ltr">${esc(it.pack)} · ${esc(CATS[it.cat]||it.cat)}</small>
+      <div class="acts">
+        <label class="ainp-l">Pack price <input class="ainp" dir="ltr" type="text" inputmode="decimal" data-f="pricePerCtn" value="${esc(String(it.pricePerCtn??''))}"></label>
+        <label class="ainp-l">Kg price <input class="ainp" dir="ltr" type="text" inputmode="decimal" data-f="pricePerKg" value="${esc(String(it.pricePerKg??''))}"></label>
+        <button type="button" class="ghost" data-itemsave="${esc(it.id)}">Save prices</button>
+        <button type="button" class="ghost danger" data-itemdel="${esc(it.id)}">${armedItemDel===it.id?'Confirm delete':'Delete item'}</button>
+      </div></div>`).join('') : '<p class="empty">No items match.</p>';
+}
+async function saveItemPrices(id, row){
+  const it=ITEMS.find(x=>x.id===id); if(!it) return;
+  const pc=Number(row.querySelector('[data-f="pricePerCtn"]').value.trim().replace(',','.'));
+  const pk=Number(row.querySelector('[data-f="pricePerKg"]').value.trim().replace(',','.'));
+  if(!isFinite(pc)||pc<0||!isFinite(pk)||pk<0){ setStatus('Enter valid prices for '+it.name+'.','warn'); return; }
+  if(!db){ setStatus('Storage is unavailable, so prices cannot be saved.','warn'); return; }
+  const prev={pricePerCtn:it.pricePerCtn, pricePerKg:it.pricePerKg};
+  const prevDoc=JSON.parse(JSON.stringify(itemsDoc.prices));
+  it.pricePerCtn=pc; it.pricePerKg=pk;
+  itemsDoc.prices[id]={pricePerCtn:pc, pricePerKg:pk};
+  try{
+    await saveItemsDoc();
+    renderList(); renderItemAdmin();
+    setStatus(`Prices updated for ${it.name}.`,'ok');
+  }catch(e){
+    it.pricePerCtn=prev.pricePerCtn; it.pricePerKg=prev.pricePerKg; itemsDoc.prices=prevDoc;
+    setStatus('Could not save prices: '+(e&&e.message?e.message:'unknown error')+'.','warn');
+  }
+}
+async function deleteItem(id){
+  if(armedItemDel!==id){ armedItemDel=id; renderItemAdmin(); return; }
+  armedItemDel=null;
+  const idx=ITEMS.findIndex(x=>x.id===id); if(idx<0) return;
+  if(!db){ setStatus('Storage is unavailable, so the item cannot be deleted.','warn'); return; }
+  const removedBefore=itemsDoc.removed.slice(); const listBefore=itemsDoc.list.slice();
+  if(!itemsDoc.removed.includes(id)) itemsDoc.removed.push(id);
+  itemsDoc.list=itemsDoc.list.filter(x=>x.id!==id);
+  const name=ITEMS[idx].name;
+  try{
+    await saveItemsDoc();
+    ITEMS.splice(idx,1);
+    renderList(); updateProgress(); updateSave(); renderItemAdmin();
+    setStatus(`Deleted ${name} from the list. Saved counts keep their old values.`,'ok');
+  }catch(e){
+    itemsDoc.removed=removedBefore; itemsDoc.list=listBefore;
+    setStatus('Could not delete the item: '+(e&&e.message?e.message:'unknown error')+'.','warn');
+  }
 }
 
 function renderAdminList(){
@@ -835,6 +908,7 @@ async function loadAdmin(){
     }
     seenMap=await loadSeen();
     renderAdminList();
+    renderItemAdmin();
     const allSnap=await db.collection('counts').where('date','>=','2000-01-01').get();
     if(seq!==adminSeq) return;
     const allDocs=allSnap.docs.map(d=>d.data()).filter(v=>v&&v.branch);
