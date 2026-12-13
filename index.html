@@ -955,12 +955,7 @@ function renderAdmin(byBranch, daysCounted, p, unseen){
   html+='</div>';
   $('adminSummary').innerHTML=html;
 
-  const priceOf=(bid,it)=>{
-    const o=byBranch[bid]&&byBranch[bid].prices&&byBranch[bid].prices[it.id];
-    const bp=o&&o.pack!==undefined?o.pack:(o&&o.pricePerCtn!==undefined?o.pricePerCtn:undefined);
-    const p=bp!==undefined?bp:it.pricePerCtn;
-    return Number(p)||0;
-  };
+  const priceOf=(bid,it)=>Number(it.pricePerCtn)||0;
   const money=v=>(Math.round(v*1000)/1000).toFixed(3);
   let t='<thead><tr><th>Item</th>';
   for(const b of BR) t+=`<th>${esc(b.name)}</th>`;
