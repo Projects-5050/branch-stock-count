@@ -949,19 +949,36 @@ function renderAdmin(byBranch, daysCounted, p, unseen){
   html+='</div>';
   $('adminSummary').innerHTML=html;
 
+  const priceOf=(bid,it)=>{
+    const o=byBranch[bid]&&byBranch[bid].prices&&byBranch[bid].prices[it.id];
+    const p=o&&o.pricePerCtn!==undefined?o.pricePerCtn:it.pricePerCtn;
+    return Number(p)||0;
+  };
+  const money=v=>(Math.round(v*1000)/1000).toFixed(3);
   let t='<thead><tr><th>Item</th>';
   for(const b of BR) t+=`<th>${esc(b.name)}</th>`;
-  t+='<th>Total</th></tr></thead><tbody>';
+  t+='<th>Total</th><th>Amount (BHD)</th></tr></thead><tbody>';
+  const colQty={}, colAmt={};
+  let grandAmt=0;
   for(const it of ITEMS){
-    let sum=0, any=false;
+    let sum=0, amt=0, any=false;
     let cells='';
     for(const b of BR){
       const v=byBranch[b.id]&&byBranch[b.id].items?byBranch[b.id].items[it.id]:undefined;
-      if(v!==undefined&&v!==null){ sum+=Number(v); any=true; cells+=`<td dir="ltr">${fmt(Number(v))}</td>`; }
+      if(v!==undefined&&v!==null){
+        const q=Number(v), a=q*priceOf(b.id,it);
+        sum+=q; amt+=a; any=true;
+        colQty[b.id]=(colQty[b.id]||0)+q; colAmt[b.id]=(colAmt[b.id]||0)+a;
+        cells+=`<td dir="ltr">${fmt(q)}</td>`;
+      }
       else cells+='<td class="dim">—</td>';
     }
-    t+=`<tr><td dir="ltr">${esc(it.name)}</td>${cells}<td dir="ltr">${any?fmt(sum):'—'}</td></tr>`;
+    grandAmt+=amt;
+    t+=`<tr><td dir="ltr">${esc(it.name)}</td>${cells}<td dir="ltr">${any?fmt(sum):'—'}</td><td dir="ltr">${any?money(amt):'—'}</td></tr>`;
   }
+  t+='<tr><td><b>Amount (BHD)</b></td>';
+  for(const b of BR) t+=`<td dir="ltr"><b>${colAmt[b.id]?money(colAmt[b.id]):'—'}</b></td>`;
+  t+=`<td></td><td dir="ltr"><b>${money(grandAmt)}</b></td></tr>`;
   t+='</tbody>';
   $('adminTable').innerHTML=t;
 }
