@@ -157,6 +157,10 @@ td.dim{color:var(--muted)}
   body *{visibility:hidden}
   #adminSummary,#adminSummary *{visibility:visible}
   #adminSummary{position:absolute;inset:0 auto auto 0;width:100%}
+  #app[data-view="stock"] #stock,#app[data-view="stock"] #stock *{visibility:visible}
+  #app[data-view="stock"] #stock{display:block!important;position:absolute;inset:0 auto auto 0;width:100%;padding:0}
+  .no-print{display:none!important}
+  .tablewrap{overflow:visible;border:0}
   body{background:#fff}
 }
 @media (max-width:639px){
@@ -308,10 +312,11 @@ td.dim{color:var(--muted)}
   </section>
   <section id="stock" aria-label="Stock totals">
     <h2 class="sect">Quantities on hand per item</h2>
-    <div class="admin-tools">
+    <div class="admin-tools no-print">
       <label>Search items
         <input id="stockSearch" type="search" autocomplete="off">
       </label>
+      <button type="button" id="printStock" class="ghost">Save as PDF</button>
     </div>
     <div class="tablewrap"><table id="adminTable"></table></div>
   </section>
@@ -611,6 +616,12 @@ function bind(){
   $('adminYear').addEventListener('change',e=>{ adminYear=Number(e.target.value)||Number(today().slice(0,4)); loadAdmin(); });
   $('adminMonth').addEventListener('change',e=>{ adminMonth=e.target.value||today().slice(0,7); loadAdmin(); });
   $('adminRefresh').addEventListener('click',loadAdmin);
+  $('printStock').addEventListener('click',()=>{
+    const prev=document.title;
+    document.title='Stock totals '+(lastAdmin?lastAdmin.p.label:'');
+    window.addEventListener('afterprint',()=>{ document.title=prev; },{once:true});
+    window.print();
+  });
   $('stockSearch').addEventListener('input',()=>{ if(lastAdmin) renderAdmin(lastAdmin.byBranch, lastAdmin.daysCounted, lastAdmin.p, unseenList()); });
   $('gateGo').addEventListener('click',signIn);
   $('gatePw').addEventListener('keydown',e=>{ if(e.key==='Enter') signIn(); });
