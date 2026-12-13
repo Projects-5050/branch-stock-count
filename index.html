@@ -135,6 +135,11 @@ td.dim{color:var(--muted)}
 #monthLabel[hidden],#yearLabel[hidden]{display:none}
 .ainp-l{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--muted)}
 .edit-btns{display:flex;gap:8px;flex-wrap:wrap}
+.edit-field{margin-top:8px}
+.edit-field summary{cursor:pointer;display:inline-block;min-height:36px;line-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-weight:700;list-style:none}
+.edit-field summary::-webkit-details-marker{display:none}
+.edit-field[open] summary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.edit-field .edit-btns{margin-top:8px}
 .ainp{width:110px;min-height:40px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
 .brc.new{background:#fff3cd;border-color:#e0b93d;color:#3d2e00}
 .brc.new small{color:#5c4400}
@@ -710,12 +715,13 @@ function renderItemAdmin(){
       <div class="acts">
         <label class="ainp-l">Pack price <input class="ainp" dir="ltr" type="text" inputmode="decimal" data-f="pricePerCtn" value="${esc(String(it.pricePerCtn??''))}"></label>
         <label class="ainp-l">Kg price <input class="ainp" dir="ltr" type="text" inputmode="decimal" data-f="pricePerKg" value="${esc(String(it.pricePerKg??''))}"></label>
-        <div class="ainp-l">تعديل
+        <details class="edit-field">
+          <summary>تعديل</summary>
           <div class="edit-btns">
             <button type="button" class="ghost" data-itemsave="${esc(it.id)}">Save prices</button>
             <button type="button" class="ghost danger" data-itemdel="${esc(it.id)}">${armedItemDel===it.id?'Confirm delete':'Delete item'}</button>
           </div>
-        </div>
+        </details>
       </div></div>`).join('') : '<p class="empty">No items match.</p>';
 }
 async function saveItemPrices(id, row){
