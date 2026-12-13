@@ -686,7 +686,7 @@ async function loadExtraItems(){
     itemsDoc={list:d.list||[], prices:d.prices||{}, removed:d.removed||[]};
   }catch(e){ itemsDoc={list:[], prices:{}, removed:[]}; }
   for(let i=ITEMS.length-1;i>=0;i--){ if(itemsDoc.removed.includes(ITEMS[i].id)) ITEMS.splice(i,1); }
-  for(const it of ITEMS){ const o=itemsDoc.prices[it.id]; if(o){ if(o.pricePerCtn!==undefined) it.pricePerCtn=o.pricePerCtn; if(o.pricePerKg!==undefined) it.pricePerKg=o.pricePerKg; } }
+  for(const it of ITEMS){ const o=itemsDoc.prices[it.id]; if(o){ if(o.pricePerCtn!==undefined) it.pricePerCtn=o.pricePerCtn; if(o.pricePerKg!==undefined) it.pricePerKg=o.pricePerKg; if(o.unit) it.unit=o.unit; } }
   for(const it of itemsDoc.list){ if(!ITEMS.some(x=>x.id===it.id)){ const o=itemsDoc.prices[it.id]; ITEMS.push(o?{...it,...o}:it); } }
 }
 async function saveItemsDoc(){
@@ -727,6 +727,7 @@ function renderItemAdmin(){
       <div class="acts">
         <label class="ainp-l">Pack price <input class="ainp" dir="ltr" type="text" inputmode="decimal" data-f="pricePerCtn" value="${esc(String(it.pricePerCtn??''))}"></label>
         <label class="ainp-l">Kg price <input class="ainp" dir="ltr" type="text" inputmode="decimal" data-f="pricePerKg" value="${esc(String(it.pricePerKg??''))}"></label>
+        <label class="ainp-l">الوحدة <select class="ainp" data-f="unit"><option value="pack"${it.unit==='kg'?'':' selected'}>حبة</option><option value="kg"${it.unit==='kg'?' selected':''}>كيلو</option></select></label>
         <details class="edit-field">
           <summary>تعديل</summary>
           <div class="edit-btns">
@@ -741,17 +742,18 @@ async function saveItemPrices(id, row){
   const pc=Number(row.querySelector('[data-f="pricePerCtn"]').value.trim().replace(',','.'));
   const pk=Number(row.querySelector('[data-f="pricePerKg"]').value.trim().replace(',','.'));
   if(!isFinite(pc)||pc<0||!isFinite(pk)||pk<0){ setStatus('Enter valid prices for '+it.name+'.','warn'); return; }
+  const unit=row.querySelector('[data-f="unit"]').value==='kg'?'kg':'pack';
   if(!db){ setStatus('Storage is unavailable, so prices cannot be saved.','warn'); return; }
-  const prev={pricePerCtn:it.pricePerCtn, pricePerKg:it.pricePerKg};
+  const prev={pricePerCtn:it.pricePerCtn, pricePerKg:it.pricePerKg, unit:it.unit};
   const prevDoc=JSON.parse(JSON.stringify(itemsDoc.prices));
-  it.pricePerCtn=pc; it.pricePerKg=pk;
-  itemsDoc.prices[id]={pricePerCtn:pc, pricePerKg:pk};
+  it.pricePerCtn=pc; it.pricePerKg=pk; it.unit=unit;
+  itemsDoc.prices[id]={pricePerCtn:pc, pricePerKg:pk, unit};
   try{
     await saveItemsDoc();
     renderList(); renderItemAdmin();
     setStatus(`Prices updated for ${it.name}.`,'ok');
   }catch(e){
-    it.pricePerCtn=prev.pricePerCtn; it.pricePerKg=prev.pricePerKg; itemsDoc.prices=prevDoc;
+    it.pricePerCtn=prev.pricePerCtn; it.pricePerKg=prev.pricePerKg; it.unit=prev.unit; itemsDoc.prices=prevDoc;
     setStatus('Could not save prices: '+(e&&e.message?e.message:'unknown error')+'.','warn');
   }
 }
@@ -969,7 +971,7 @@ function renderAdmin(byBranch, daysCounted, p, unseen){
   html+='</div>';
   $('adminSummary').innerHTML=html;
 
-  const priceOf=(bid,it)=>Number(it.pricePerCtn)||0;
+  const priceOf=(bid,it)=>Number(it.unit==='kg'?it.pricePerKg:it.pricePerCtn)||0;
   const money=v=>(Math.round(v*1000)/1000).toFixed(3);
   let t='<thead><tr><th>Item</th>';
   for(const b of BR) t+=`<th>${esc(b.name)}</th>`;
