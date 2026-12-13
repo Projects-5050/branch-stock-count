@@ -99,8 +99,9 @@ input.price{width:100%;min-height:24px;height:24px;padding:0 8px;border:1px soli
 /* Admin view: shown only to people who can edit the artifact. Same tokens, one column on phones, a scrollable table for item totals. */
 #admin{display:none;padding-top:14px;padding-bottom:40px}
 #app[data-view="admin"] #admin{display:block}
-#stock{display:none;padding-top:14px;padding-bottom:40px}
-#app[data-view="stock"] #stock{display:block}
+#stock,#items{display:none;padding-top:14px;padding-bottom:40px}
+#app[data-view="stock"] #stock,#app[data-view="items"] #items{display:block}
+#app[data-view="items"] .setup,#app[data-view="items"] .tools,#app[data-view="items"] #list,#app[data-view="items"] .savebar{display:none}
 #app[data-view="admin"] .setup,#app[data-view="admin"] .tools,#app[data-view="admin"] #list,#app[data-view="admin"] .savebar,
 #app[data-view="stock"] .setup,#app[data-view="stock"] .tools,#app[data-view="stock"] #list,#app[data-view="stock"] .savebar{display:none}
 .modes{display:flex;gap:8px}
@@ -208,6 +209,7 @@ td.dim{color:var(--muted)}
       <button type="button" class="chip" id="tabEnter" aria-pressed="true">Count</button>
       <button type="button" class="chip" id="tabAdmin" aria-pressed="false">Admin</button>
       <button type="button" class="chip" id="tabStock" aria-pressed="false">Stock totals</button>
+      <button type="button" class="chip" id="tabItems" aria-pressed="false">Items</button>
     </nav>
     <div class="status" id="status" role="status" aria-live="polite"></div>
   </header>
@@ -272,13 +274,6 @@ td.dim{color:var(--muted)}
       <p id="admMsg" class="status"></p>
     </div>
     <div id="admList"></div>
-    <h2 class="sect">Manage items</h2>
-    <div class="admin-tools">
-      <label>Search items
-        <input id="itemSearch" type="search" autocomplete="off">
-      </label>
-    </div>
-    <div id="itemAdmin"></div>
     <h2 class="sect">Add item</h2>
     <div class="pw-form">
       <label>Item name
@@ -298,6 +293,15 @@ td.dim{color:var(--muted)}
       </label>
       <button type="button" id="addItemBtn" class="ghost">Add item</button>
     </div>
+  </section>
+  <section id="items" aria-label="Manage items">
+    <h2 class="sect">Manage items</h2>
+    <div class="admin-tools">
+      <label>Search items
+        <input id="itemSearch" type="search" autocomplete="off">
+      </label>
+    </div>
+    <div id="itemAdmin"></div>
   </section>
   <section id="stock" aria-label="Stock totals">
     <h2 class="sect">Quantities on hand per item</h2>
@@ -573,6 +577,7 @@ function bind(){
   $('tabEnter').addEventListener('click',()=>setView('entry'));
   $('tabAdmin').addEventListener('click',()=>setView('admin'));
   $('tabStock').addEventListener('click',()=>setView('stock'));
+  $('tabItems').addEventListener('click',()=>setView('items'));
   $('addItemBtn').addEventListener('click',addItem);
   $('admAdd').addEventListener('click',addAdmin);
   $('itemSearch').addEventListener('input',renderItemAdmin);
@@ -866,12 +871,13 @@ function periodBounds(){
 }
 
 function setView(v){
-  if((v==='admin'||v==='stock')&&!isAdmin) return;
+  if((v==='admin'||v==='stock'||v==='items')&&!isAdmin) return;
   $('app').dataset.view=v;
   $('tabEnter').setAttribute('aria-pressed',String(v==='entry'));
   $('tabAdmin').setAttribute('aria-pressed',String(v==='admin'));
   $('tabStock').setAttribute('aria-pressed',String(v==='stock'));
-  if(v==='admin'||v==='stock') loadAdmin();
+  $('tabItems').setAttribute('aria-pressed',String(v==='items'));
+  if(v==='admin'||v==='stock'||v==='items') loadAdmin();
 }
 
 async function checkAdmin(){
