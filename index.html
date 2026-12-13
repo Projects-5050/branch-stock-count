@@ -134,6 +134,7 @@ td.dim{color:var(--muted)}
 .pw-form .status{flex-basis:100%}
 #monthLabel[hidden],#yearLabel[hidden]{display:none}
 .ainp-l{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--muted)}
+.edit-btns{display:flex;gap:8px;flex-wrap:wrap}
 .ainp{width:110px;min-height:40px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
 .brc.new{background:#fff3cd;border-color:#e0b93d;color:#3d2e00}
 .brc.new small{color:#5c4400}
@@ -709,8 +710,12 @@ function renderItemAdmin(){
       <div class="acts">
         <label class="ainp-l">Pack price <input class="ainp" dir="ltr" type="text" inputmode="decimal" data-f="pricePerCtn" value="${esc(String(it.pricePerCtn??''))}"></label>
         <label class="ainp-l">Kg price <input class="ainp" dir="ltr" type="text" inputmode="decimal" data-f="pricePerKg" value="${esc(String(it.pricePerKg??''))}"></label>
-        <button type="button" class="ghost" data-itemsave="${esc(it.id)}">Save prices</button>
-        <button type="button" class="ghost danger" data-itemdel="${esc(it.id)}">${armedItemDel===it.id?'Confirm delete':'Delete item'}</button>
+        <div class="ainp-l">تعديل
+          <div class="edit-btns">
+            <button type="button" class="ghost" data-itemsave="${esc(it.id)}">Save prices</button>
+            <button type="button" class="ghost danger" data-itemdel="${esc(it.id)}">${armedItemDel===it.id?'Confirm delete':'Delete item'}</button>
+          </div>
+        </div>
       </div></div>`).join('') : '<p class="empty">No items match.</p>';
 }
 async function saveItemPrices(id, row){
