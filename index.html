@@ -991,7 +991,7 @@ function renderAdmin(byBranch, daysCounted, p, unseen){
   html+='</div>';
   $('adminSummary').innerHTML=html;
 
-  const packP=it=>Number(it.pricePerCtn)||0, kgP=it=>Number(it.pricePerKg)||0;
+  const priceOf=it=>Number(it.unit==='kg'?it.pricePerKg:it.pricePerCtn)||0;
   const money=v=>(Math.round(v*1000)/1000).toFixed(3);
   let t='<thead><tr><th>Item</th>';
   for(const b of BR) t+=`<th>${esc(b.name)}</th>`;
@@ -1006,7 +1006,7 @@ function renderAdmin(byBranch, daysCounted, p, unseen){
     for(const b of BR){
       const v=byBranch[b.id]&&byBranch[b.id].items?byBranch[b.id].items[it.id]:undefined;
       if(v!==undefined&&v!==null){
-        const q=Number(v), a=(q>0?packP(it):0)+q*kgP(it);
+        const q=Number(v), a=q*priceOf(it);
         sum+=q; amt+=a; any=true;
         colQty[b.id]=(colQty[b.id]||0)+q; colAmt[b.id]=(colAmt[b.id]||0)+a;
         cells+=`<td dir="ltr">${fmt(q)}</td>`;
