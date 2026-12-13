@@ -139,6 +139,9 @@ td.dim{color:var(--muted)}
 #monthLabel[hidden],#yearLabel[hidden]{display:none}
 .ainp-l{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--muted)}
 .edit-btns{display:flex;gap:8px;flex-wrap:wrap}
+.price-row{flex-wrap:nowrap;align-items:flex-end;gap:8px}
+.price-row .ainp{width:100%;min-width:0}
+.price-row .ainp-l{flex:1 1 0;min-width:0}
 .edit-field{margin-top:8px}
 .edit-field summary{cursor:pointer;display:inline-block;min-height:36px;line-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-weight:700;list-style:none}
 .edit-field summary::-webkit-details-marker{display:none}
@@ -724,7 +727,7 @@ function renderItemAdmin(){
   const rows=ITEMS.filter(it=>!q||it.name.toLowerCase().includes(q)||String(it.pack).toLowerCase().includes(q)).slice(0,200);
   box.innerHTML=rows.length? rows.map(it=>`<div class="brc" data-row="${esc(it.id)}">
       <b dir="ltr">${esc(it.name)}</b><small dir="ltr">${esc(it.pack)} · ${esc(CATS[it.cat]||it.cat)}</small>
-      <div class="acts">
+      <div class="acts price-row">
         <label class="ainp-l">Pack price <input class="ainp" dir="ltr" type="text" inputmode="decimal" data-f="pricePerCtn" value="${esc(String(it.pricePerCtn??''))}"></label>
         <label class="ainp-l">Kg price <input class="ainp" dir="ltr" type="text" inputmode="decimal" data-f="pricePerKg" value="${esc(String(it.pricePerKg??''))}"></label>
         <label class="ainp-l">Unit <select class="ainp" data-f="unit"><option value="pack"${it.unit==='kg'?'':' selected'}>Piece (pack)</option><option value="kg"${it.unit==='kg'?' selected':''}>Kg</option></select></label>
