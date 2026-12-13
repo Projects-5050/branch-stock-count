@@ -727,9 +727,9 @@ function renderItemAdmin(){
       <div class="acts">
         <label class="ainp-l">Pack price <input class="ainp" dir="ltr" type="text" inputmode="decimal" data-f="pricePerCtn" value="${esc(String(it.pricePerCtn??''))}"></label>
         <label class="ainp-l">Kg price <input class="ainp" dir="ltr" type="text" inputmode="decimal" data-f="pricePerKg" value="${esc(String(it.pricePerKg??''))}"></label>
-        <label class="ainp-l">الوحدة <select class="ainp" data-f="unit"><option value="pack"${it.unit==='kg'?'':' selected'}>حبة</option><option value="kg"${it.unit==='kg'?' selected':''}>كيلو</option></select></label>
+        <label class="ainp-l">Unit <select class="ainp" data-f="unit"><option value="pack"${it.unit==='kg'?'':' selected'}>Piece (pack)</option><option value="kg"${it.unit==='kg'?' selected':''}>Kg</option></select></label>
         <details class="edit-field">
-          <summary>تعديل</summary>
+          <summary>Edit</summary>
           <div class="edit-btns">
             <button type="button" class="ghost" data-itemsave="${esc(it.id)}">Save prices</button>
             <button type="button" class="ghost danger" data-itemdel="${esc(it.id)}">${armedItemDel===it.id?'Confirm delete':'Delete item'}</button>
