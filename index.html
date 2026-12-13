@@ -975,7 +975,7 @@ function renderAdmin(byBranch, daysCounted, p, unseen){
   for(const b of BR) t+=`<th>${esc(b.name)}</th>`;
   t+='<th>Total</th><th>Amount (BHD)</th></tr></thead><tbody>';
   const colQty={}, colAmt={};
-  let grandAmt=0;
+  let grandAmt=0, grandQty=0;
   for(const it of ITEMS){
     let sum=0, amt=0, any=false;
     let cells='';
@@ -989,12 +989,12 @@ function renderAdmin(byBranch, daysCounted, p, unseen){
       }
       else cells+='<td class="dim">—</td>';
     }
-    grandAmt+=amt;
+    grandAmt+=amt; grandQty+=sum;
     t+=`<tr><td dir="ltr">${esc(it.name)}</td>${cells}<td dir="ltr">${any?fmt(sum):'—'}</td><td dir="ltr">${any?money(amt):'—'}</td></tr>`;
   }
   t+='<tr><td><b>Amount (BHD)</b></td>';
   for(const b of BR) t+=`<td dir="ltr"><b>${colAmt[b.id]?money(colAmt[b.id]):'—'}</b></td>`;
-  t+=`<td></td><td dir="ltr"><b>${money(grandAmt)}</b></td></tr>`;
+  t+=`<td dir="ltr"><b>${fmt(grandQty)}</b></td><td dir="ltr"><b>${money(grandAmt)}</b></td></tr>`;
   t+='</tbody>';
   $('adminTable').innerHTML=t;
 }
