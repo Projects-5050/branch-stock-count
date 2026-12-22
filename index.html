@@ -123,6 +123,13 @@ th{color:var(--muted);font-weight:700;background:var(--surface)}
 th:first-child,td:first-child{text-align:start;position:sticky;right:0;background:var(--surface);z-index:1}
 td:last-child,th:last-child{font-weight:700}
 td.dim{color:var(--muted)}
+tr.hl-q td{background:rgba(245,200,66,.28)}
+tr.hl-a td{background:rgba(59,130,246,.22)}
+tr.hl-eq td{background:rgba(220,38,38,.20)}
+tr.hl-q td:first-child::before,tr.hl-a td:first-child::before,tr.hl-eq td:first-child::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:6px;vertical-align:middle}
+tr.hl-q td:first-child::before{background:#e0b93d}
+tr.hl-a td:first-child::before{background:#3b82f6}
+tr.hl-eq td:first-child::before{background:#dc2626}
 .clr{min-height:32px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer;font-size:12px}
 .clr[hidden]{display:none!important}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -998,6 +1005,24 @@ function renderAdmin(byBranch, daysCounted, p, unseen){
   t+='<th>Total</th><th>Amount (BHD)</th></tr></thead><tbody>';
   const colQty={}, colAmt={};
   let grandAmt=0;
+  const allSum={}, allAmt={};
+  for(const it of ITEMS){
+    let sQty=0, sAmt=0, ok=false;
+    for(const b of BR){
+      const v=byBranch[b.id]&&byBranch[b.id].items?byBranch[b.id].items[it.id]:undefined;
+      if(v!==undefined&&v!==null){ const q=Number(v); sQty+=q; sAmt+=q*priceOf(it); ok=true; }
+    }
+    if(ok){ allSum[it.id]=sQty; allAmt[it.id]=sAmt; }
+  }
+  const rankOf=obj=>{ const r={}; Object.keys(obj).sort((x,y)=>obj[y]-obj[x]).forEach((id,i)=>r[id]=i+1); return r; };
+  const qRank=rankOf(allSum), aRank=rankOf(allAmt);
+  const hlClass=id=>{
+    if(!qRank[id]) return '';
+    if(qRank[id]===aRank[id]) return 'hl-eq';
+    if(qRank[id]<=5) return 'hl-q';
+    if(aRank[id]<=5) return 'hl-a';
+    return '';
+  };
   const sq=($('stockSearch')?$('stockSearch').value:'').trim().toLowerCase();
   for(const it of ITEMS){
     if(sq&&!it.name.toLowerCase().includes(sq)) continue;
@@ -1014,7 +1039,7 @@ function renderAdmin(byBranch, daysCounted, p, unseen){
       else cells+='<td class="dim">—</td>';
     }
     grandAmt+=amt;
-    t+=`<tr><td dir="ltr">${esc(it.name)}</td>${cells}<td dir="ltr">${any?fmt(sum):'—'}</td><td dir="ltr">${any?money(amt):'—'}</td></tr>`;
+    t+=`<tr class="${hlClass(it.id)}"><td dir="ltr">${esc(it.name)}</td>${cells}<td dir="ltr">${any?fmt(sum):'—'}</td><td dir="ltr">${any?money(amt):'—'}</td></tr>`;
   }
   t+='<tr><td><b>Amount (BHD)</b></td>';
   for(const b of BR) t+=`<td dir="ltr"><b>${colAmt[b.id]?money(colAmt[b.id]):'—'}</b></td>`;
