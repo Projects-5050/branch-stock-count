@@ -334,12 +334,14 @@ tr.hl-eq td:first-child::before{background:#dc2626}
         <input id="stockSearch" type="search" autocomplete="off">
       </label>
       <button type="button" id="printStock" class="ghost">Save as PDF</button>
+      <button type="button" id="exportXlsx" class="ghost">Download Excel</button>
     </div>
     <div class="tablewrap"><table id="adminTable"></table></div>
   </section>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const BRANCHES=[
   {id:'b1',name:'Sitra'},{id:'b2',name:'Zinj'},{id:'b3',name:'Aali'},
@@ -642,6 +644,23 @@ function bind(){
   $('adminYear').addEventListener('change',e=>{ adminYear=Number(e.target.value)||Number(today().slice(0,4)); loadAdmin(); });
   $('adminMonth').addEventListener('change',e=>{ adminMonth=e.target.value||today().slice(0,7); loadAdmin(); });
   $('adminRefresh').addEventListener('click',loadAdmin);
+  // Excel export: exactly what the totals table shows (search filter included); numbers stay numbers.
+  const stockFileName=ext=>`stock-totals-${today()}.${ext}`;
+  const tableToAoa=table=>[...table.querySelectorAll('tr')].map(tr=>[...tr.children].map(c=>{
+    const v=c.textContent.trim();
+    return /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+  }));
+  $('exportXlsx').addEventListener('click',()=>{
+    const table=$('adminTable');
+    const aoa=tableToAoa(table);
+    if(!aoa.length){ alert('No totals to export yet.'); return; }
+    if(typeof XLSX==='undefined'){ alert('Excel library did not load. Check the internet connection and try again.'); return; }
+    const ws=XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols']=(aoa[0]||[]).map((h,i)=>({wch: i===0 ? 28 : 12}));
+    const wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Stock totals');
+    XLSX.writeFile(wb, stockFileName('xlsx'));
+  });
   $('printStock').addEventListener('click',()=>{
     const prev=document.title;
     document.title='Stock totals '+(lastAdmin?lastAdmin.p.label:'');
