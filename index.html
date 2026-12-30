@@ -391,6 +391,15 @@ function makeDb(){
 let savedItems={};
 let counts={};
 let prices={};
+function snapshotPrices(items,snap){
+  const out={...snap};
+  for(const id of Object.keys(items||{})){
+    const it=ITEMS.find(x=>x.id===id); if(!it) continue;
+    const cur=out[id]||{};
+    out[id]={pack: cur.pack!==undefined ? cur.pack : it.pricePerCtn, kg: cur.kg!==undefined ? cur.kg : it.pricePerKg};
+  }
+  return out;
+}
 let savedPrices={};
 let branch=BRANCHES[0].id, date=today(), filterCat='all';
 const branchName=id=>(BRANCHES.find(b=>b.id===id)||{}).name||id;
@@ -504,7 +513,7 @@ async function save(){
     branch, branchName:branchName(branch), date,
     counter:$('counter').value.trim(),
     items, counted:Object.keys(items).length, total:ITEMS.length,
-    prices:{...savedPrices,...prices},
+    prices:snapshotPrices(items,{...savedPrices,...prices}),
     updatedAt:new Date().toISOString()
   };
   saving=true; updateSave(); setStatus('Saving…');
@@ -999,6 +1008,13 @@ function renderAdmin(byBranch, daysCounted, p, unseen){
   $('adminSummary').innerHTML=html;
 
   const priceOf=it=>Number(it.unit==='kg'?it.pricePerKg:it.pricePerCtn)||0;
+  const priceAt=(it,row)=>{
+    const snap=row&&row.prices&&row.prices[it.id];
+    const raw=snap?(it.unit==='kg'?snap.kg:snap.pack):undefined;
+    if(raw===undefined||raw===null||raw==='') return priceOf(it);
+    const n=Number(raw);
+    return isFinite(n)?n:priceOf(it);
+  };
   const money=v=>(Math.round(v*1000)/1000).toFixed(3);
   let t='<thead><tr><th>Item</th>';
   for(const b of BR) t+=`<th>${esc(b.name)}</th>`;
@@ -1010,7 +1026,7 @@ function renderAdmin(byBranch, daysCounted, p, unseen){
     let sQty=0, sAmt=0, ok=false;
     for(const b of BR){
       const v=byBranch[b.id]&&byBranch[b.id].items?byBranch[b.id].items[it.id]:undefined;
-      if(v!==undefined&&v!==null){ const q=Number(v); sQty+=q; sAmt+=q*priceOf(it); ok=true; }
+      if(v!==undefined&&v!==null){ const q=Number(v); sQty+=q; sAmt+=q*priceAt(it,byBranch[b.id]); ok=true; }
     }
     if(ok){ allSum[it.id]=sQty; allAmt[it.id]=sAmt; }
   }
@@ -1031,7 +1047,7 @@ function renderAdmin(byBranch, daysCounted, p, unseen){
     for(const b of BR){
       const v=byBranch[b.id]&&byBranch[b.id].items?byBranch[b.id].items[it.id]:undefined;
       if(v!==undefined&&v!==null){
-        const q=Number(v), a=q*priceOf(it);
+        const q=Number(v), a=q*priceAt(it,byBranch[b.id]);
         sum+=q; amt+=a; any=true;
         colQty[b.id]=(colQty[b.id]||0)+q; colAmt[b.id]=(colAmt[b.id]||0)+a;
         cells+=`<td dir="ltr">${fmt(q)}</td>`;
