@@ -188,12 +188,13 @@ tr.hl-eq td:first-child::before{background:#dc2626}
 
 /* Totals table: fit the whole page width, no clipped columns */
 #adminTable{min-width:0;width:100%;table-layout:fixed;font-size:12px}
-#adminTable th,#adminTable td{padding:6px 3px;white-space:normal;overflow-wrap:anywhere;word-break:normal}
-#adminTable th:first-child,#adminTable td:first-child{width:22%;min-width:0}
-#adminTable td:last-child,#adminTable th:last-child{width:9%}
-#adminTable th{font-size:11px;line-height:1.2}
+#adminTable th,#adminTable td{padding:6px 4px;white-space:nowrap}
+#adminTable th{white-space:normal;font-size:11px;line-height:1.2}
+#adminTable th:first-child,#adminTable td:first-child{width:20%;min-width:0;white-space:normal}
+#adminTable td:last-child,#adminTable th:last-child{width:10%}
 #adminTable td[dir=ltr]{font-variant-numeric:tabular-nums}
-.tablewrap:has(#adminTable){overflow-x:hidden}
+.tablewrap:has(#adminTable){overflow-x:auto}
+@media (max-width:639px){#adminTable{min-width:640px;table-layout:auto;width:auto}}
 </style>
 
   <section id="gate" aria-label="Sign in" hidden>
