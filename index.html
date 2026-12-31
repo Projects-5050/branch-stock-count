@@ -195,6 +195,14 @@ tr.hl-eq td:first-child::before{background:#dc2626}
 #adminTable td[dir=ltr]{font-variant-numeric:tabular-nums}
 .tablewrap:has(#adminTable){overflow-x:auto}
 @media (max-width:639px){#adminTable{min-width:640px;table-layout:auto;width:auto}}
+
+/* Excel branch picker */
+.xl-pick{position:relative}
+.xl-pick summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-weight:700;color:var(--fg)}
+.xl-pick summary::-webkit-details-marker{display:none}
+.xl-pick-list{position:absolute;z-index:5;top:calc(100% + 6px);inset-inline-start:0;min-width:240px;max-height:360px;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 12px;display:grid;gap:2px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.xl-pick-list label{display:flex;flex-direction:row;align-items:center;gap:10px;min-height:44px;font-size:15px;color:var(--fg);flex:0 0 auto}
+.xl-pick-list input{width:20px;height:20px;accent-color:var(--accent,#0f5132)}
 </style>
 
   <section id="gate" aria-label="Sign in" hidden>
@@ -334,6 +342,10 @@ tr.hl-eq td:first-child::before{background:#dc2626}
         <input id="stockSearch" type="search" autocomplete="off">
       </label>
       <button type="button" id="printStock" class="ghost">Save as PDF</button>
+      <details id="xlPick" class="xl-pick no-print">
+        <summary>Excel branches</summary>
+        <div id="xlPickList" class="xl-pick-list"></div>
+      </details>
       <button type="button" id="exportXlsx" class="ghost">Download Excel</button>
     </div>
     <div class="tablewrap"><table id="adminTable"></table></div>
@@ -650,51 +662,55 @@ function bind(){
     const v=c.textContent.trim();
     return /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
   }));
+  // Excel branch picker: "All branches" + one checkbox per branch; default all selected.
+  const xlChecked={};
+  const xlList=$('xlPickList');
+  xlList.innerHTML='<label><input type="checkbox" id="xlAll"><b>All branches</b></label>'+
+    BRANCHES.map(b=>`<label><input type="checkbox" class="xl-br" value="${esc(b.id)}"> ${esc(b.name)}</label>`).join('');
+  const xlBoxes=[...xlList.querySelectorAll('.xl-br')];
+  xlBoxes.forEach(cb=>{ cb.checked=xlChecked[cb.value]!==false; });
+  const xlSyncAll=()=>{ $('xlAll').checked=xlBoxes.every(c=>c.checked); };
+  xlBoxes.forEach(cb=>cb.addEventListener('change',()=>{ xlChecked[cb.value]=cb.checked; xlSyncAll(); }));
+  $('xlAll').addEventListener('change',e=>{ xlBoxes.forEach(cb=>{ cb.checked=e.target.checked; xlChecked[cb.value]=e.target.checked; }); });
+  xlSyncAll();
   $('exportXlsx').addEventListener('click',()=>{
-    const rows=[...$('adminTable').querySelectorAll('tr')];
-    if(!rows.length){ alert('No totals to export yet.'); return; }
+    if(!lastAdmin){ alert('No totals to export yet.'); return; }
     if(typeof XLSX==='undefined'){ alert('Excel library did not load. Check the internet connection and try again.'); return; }
-    const cellsOf=tr=>[...tr.children].map(c=>c.textContent.trim());
-    const head=cellsOf(rows[0]);                       // Item, branches..., Total, Amount (BHD)
-    const nB=head.length-3;                            // branch columns
-    const items=rows.slice(1).map(cellsOf).filter(r=>!r[0].toLowerCase().startsWith('amount'));
+    const chosen=BRANCHES.filter(b=>xlChecked[b.id]!==false);
+    if(!chosen.length){ alert('Choose at least one branch.'); return; }
+    const sq=$('stockSearch').value.trim().toLowerCase();
     const priceFor=it=>Number(it.unit==='kg'?it.pricePerKg:it.pricePerCtn)||0;
-    const numOf=v=>/^-?\d+(\.\d+)?$/.test(v)?Number(v):null;
-    const C=i=>XLSX.utils.encode_col(i);               // column letter
-    const firstQ=2, lastQ=2+nB-1, totC=2+nB, amtC=3+nB;
-    const last=items.length+1;                         // last item row (1-based)
-    const aoa=[['Item','Price (BHD per unit)',...head.slice(1,1+nB),'Total','Amount (BHD)']];
-    const cache={};                                    // address -> {f, v}
-    items.forEach((r,idx)=>{
-      const row=idx+2;
-      const it=ITEMS.find(x=>x.name===r[0]);
-      const price=it?priceFor(it):0;
-      const qs=r.slice(1,1+nB).map(numOf);
-      const total=qs.reduce((a,b)=>a+(b||0),0);
-      aoa.push([r[0],price,...qs.map(q=>q===null?'—':q),0,0]);
+    const qtyOf=(b,it)=>{ const d=lastAdmin.byBranch[b.id]; const v=d&&d.items?d.items[it.id]:undefined; return (v===undefined||v===null||v==='')?null:Number(v); };
+    const items=ITEMS.filter(it=>(!sq||it.name.toLowerCase().includes(sq)) && chosen.some(b=>qtyOf(b,it)!==null));
+    if(!items.length){ alert('No totals for the selected branches.'); return; }
+    const nB=chosen.length;
+    const C=i=>XLSX.utils.encode_col(i);
+    const firstQ=2, lastQ=firstQ+nB-1, totC=lastQ+1, amtC=totC+1;
+    const last=items.length+1;
+    const aoa=[['Item','Price (BHD per unit)',...chosen.map(b=>b.name),'Total','Amount (BHD)']];
+    const cache={};
+    const colSum=chosen.map(()=>0);
+    let grand=0;
+    items.forEach((it,idx)=>{
+      const row=idx+2, price=priceFor(it);
+      const qs=chosen.map(b=>qtyOf(b,it));
+      const total=qs.reduce((a,q)=>a+(q||0),0);
+      aoa.push([it.name,price,...qs.map(q=>q===null?'—':q),0,0]);
       cache[`${C(totC)}${row}`]={f:`SUM(${C(firstQ)}${row}:${C(lastQ)}${row})`,v:total};
       cache[`${C(amtC)}${row}`]={f:`${C(totC)}${row}*B${row}`,v:total*price};
+      qs.forEach((q,j)=>{ colSum[j]+=(q||0)*price; });
+      grand+=total*price;
     });
-    // bottom row: branch amounts = SUMPRODUCT(quantities, prices); grand amount = SUM of item amounts
-    const bottom=['Amount (BHD)',''];
-    let grand=0;
-    for(let j=0;j<nB;j++){
-      const col=firstQ+j;
-      let sum=0;
-      items.forEach(r=>{ const q=numOf(r[1+j]); const it=ITEMS.find(x=>x.name===r[0]); sum+=(q||0)*(it?priceFor(it):0); });
-      bottom.push('');  // placeholder replaced below
-      cache[`${C(col)}${last+1}`]={f:`SUMPRODUCT(${C(col)}2:${C(col)}${last},$B$2:$B$${last})`,v:sum};
-    }
-    bottom.push('');
-    cache[`${C(amtC)}${last+1}`]={f:`SUM(${C(amtC)}2:${C(amtC)}${last})`,v:items.reduce((a,r)=>{const it=ITEMS.find(x=>x.name===r[0]);const t=r.slice(1,1+nB).map(numOf).reduce((x,y)=>x+(y||0),0);return a+t*(it?priceFor(it):0);},0)};
     aoa.push(['Amount (BHD)','']);
+    chosen.forEach((b,j)=>{ const col=firstQ+j; cache[`${C(col)}${last+1}`]={f:`SUMPRODUCT(${C(col)}2:${C(col)}${last},$B$2:$B$${last})`,v:colSum[j]}; });
+    cache[`${C(amtC)}${last+1}`]={f:`SUM(${C(amtC)}2:${C(amtC)}${last})`,v:grand};
     const ws=XLSX.utils.aoa_to_sheet(aoa);
-    Object.entries(cache).forEach(([addr,c])=>{ ws[addr]={t:'n',v:c.v,f:c.f}; });
-    // clear the placeholder zeros in formula cells that aoa_to_sheet wrote as values
-    ws['!cols']=[{wch:28},{wch:14},...Array(nB).fill({wch:11}),{wch:10},{wch:14}];
+    Object.entries(cache).forEach(([a,c])=>{ ws[a]={t:'n',v:c.v,f:c.f}; });
+    ws['!cols']=[{wch:28},{wch:14},...chosen.map(()=>({wch:11})),{wch:10},{wch:14}];
     const wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Stock totals');
-    XLSX.writeFile(wb, stockFileName('xlsx'));
+    const suffix=nB===BRANCHES.length?'':'-selected';
+    XLSX.writeFile(wb, `stock-totals-${today()}${suffix}.xlsx`);
   });
   $('printStock').addEventListener('click',()=>{
     const prev=document.title;
