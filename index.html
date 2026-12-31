@@ -651,12 +651,47 @@ function bind(){
     return /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
   }));
   $('exportXlsx').addEventListener('click',()=>{
-    const table=$('adminTable');
-    const aoa=tableToAoa(table);
-    if(!aoa.length){ alert('No totals to export yet.'); return; }
+    const rows=[...$('adminTable').querySelectorAll('tr')];
+    if(!rows.length){ alert('No totals to export yet.'); return; }
     if(typeof XLSX==='undefined'){ alert('Excel library did not load. Check the internet connection and try again.'); return; }
+    const cellsOf=tr=>[...tr.children].map(c=>c.textContent.trim());
+    const head=cellsOf(rows[0]);                       // Item, branches..., Total, Amount (BHD)
+    const nB=head.length-3;                            // branch columns
+    const items=rows.slice(1).map(cellsOf).filter(r=>!r[0].toLowerCase().startsWith('amount'));
+    const priceFor=it=>Number(it.unit==='kg'?it.pricePerKg:it.pricePerCtn)||0;
+    const numOf=v=>/^-?\d+(\.\d+)?$/.test(v)?Number(v):null;
+    const C=i=>XLSX.utils.encode_col(i);               // column letter
+    const firstQ=2, lastQ=2+nB-1, totC=2+nB, amtC=3+nB;
+    const last=items.length+1;                         // last item row (1-based)
+    const aoa=[['Item','Price (BHD per unit)',...head.slice(1,1+nB),'Total','Amount (BHD)']];
+    const cache={};                                    // address -> {f, v}
+    items.forEach((r,idx)=>{
+      const row=idx+2;
+      const it=ITEMS.find(x=>x.name===r[0]);
+      const price=it?priceFor(it):0;
+      const qs=r.slice(1,1+nB).map(numOf);
+      const total=qs.reduce((a,b)=>a+(b||0),0);
+      aoa.push([r[0],price,...qs.map(q=>q===null?'—':q),0,0]);
+      cache[`${C(totC)}${row}`]={f:`SUM(${C(firstQ)}${row}:${C(lastQ)}${row})`,v:total};
+      cache[`${C(amtC)}${row}`]={f:`${C(totC)}${row}*B${row}`,v:total*price};
+    });
+    // bottom row: branch amounts = SUMPRODUCT(quantities, prices); grand amount = SUM of item amounts
+    const bottom=['Amount (BHD)',''];
+    let grand=0;
+    for(let j=0;j<nB;j++){
+      const col=firstQ+j;
+      let sum=0;
+      items.forEach(r=>{ const q=numOf(r[1+j]); const it=ITEMS.find(x=>x.name===r[0]); sum+=(q||0)*(it?priceFor(it):0); });
+      bottom.push('');  // placeholder replaced below
+      cache[`${C(col)}${last+1}`]={f:`SUMPRODUCT(${C(col)}2:${C(col)}${last},$B$2:$B$${last})`,v:sum};
+    }
+    bottom.push('');
+    cache[`${C(amtC)}${last+1}`]={f:`SUM(${C(amtC)}2:${C(amtC)}${last})`,v:items.reduce((a,r)=>{const it=ITEMS.find(x=>x.name===r[0]);const t=r.slice(1,1+nB).map(numOf).reduce((x,y)=>x+(y||0),0);return a+t*(it?priceFor(it):0);},0)};
+    aoa.push(['Amount (BHD)','']);
     const ws=XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols']=(aoa[0]||[]).map((h,i)=>({wch: i===0 ? 28 : 12}));
+    Object.entries(cache).forEach(([addr,c])=>{ ws[addr]={t:'n',v:c.v,f:c.f}; });
+    // clear the placeholder zeros in formula cells that aoa_to_sheet wrote as values
+    ws['!cols']=[{wch:28},{wch:14},...Array(nB).fill({wch:11}),{wch:10},{wch:14}];
     const wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Stock totals');
     XLSX.writeFile(wb, stockFileName('xlsx'));
